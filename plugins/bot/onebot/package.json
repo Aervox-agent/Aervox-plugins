@@ -7,6 +7,6 @@
   "description": "OneBot v11 正向 WebSocket QQ 群文字传输适配器",
   "exports": { "./server": { "types": "./dist/server/index.d.ts", "default": "./dist/server/index.js" } },
   "scripts": { "build": "rm -rf dist && tsc -p tsconfig.json", "typecheck": "tsc -p tsconfig.json --noEmit", "test": "vitest run" },
-  "dependencies": { "@aervox/host-plugin-api": "workspace:*" },
+  "dependencies": { "@aervox/host-plugin-api": "workspace:*", "ws": "^8.23.1" },
   "devDependencies": { "@types/node": "^22.10.0" }
 }
