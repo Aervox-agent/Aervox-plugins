@@ -19,7 +19,8 @@
   "dependencies": {
     "@aervox/api-client": "workspace:*",
     "@aervox/contracts": "workspace:*",
-    "@aervox/ui": "workspace:*"
+    "@aervox/ui": "workspace:*",
+    "qrcode": "^1.5.4"
   },
   "peerDependencies": {
     "element-plus": "^2.11.5",
