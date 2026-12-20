@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 env:
-  # This host validates shared setup, deletion ownership and the full campus schedule consumers.
-  HOST_COMMIT: ${{ inputs.host_commit || 'aa40550494eb4faeaae822b61dc9680d76a04744' }}
+  # This host pins collection 7cde7e4 and locks the OneBot ws dependency.
+  HOST_COMMIT: ${{ inputs.host_commit || '8b6977cfdb4a58887285ff346b82b890fd42a5e3' }}
 
 jobs:
   integration:
