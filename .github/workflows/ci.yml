@@ -17,7 +17,7 @@ permissions:
 
 env:
   # Pin the host with the matching dependency lock and FlowCampus removal manifest.
-  HOST_COMMIT: ${{ inputs.host_commit || 'e7e2157fa0b811933e7ace2435b10f09971b8f64' }}
+  HOST_COMMIT: ${{ inputs.host_commit || '159452d5261e5acabf738cf1be590f34449a65f6' }}
 
 jobs:
   integration:
