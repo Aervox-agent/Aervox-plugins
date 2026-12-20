@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 env:
-  # This host pins collection 7cde7e4 and locks the OneBot ws dependency.
-  HOST_COMMIT: ${{ inputs.host_commit || '8b6977cfdb4a58887285ff346b82b890fd42a5e3' }}
+  # Pin the host with the matching dependency lock and FlowCampus removal manifest.
+  HOST_COMMIT: ${{ inputs.host_commit || 'e7e2157fa0b811933e7ace2435b10f09971b8f64' }}
 
 jobs:
   integration:
