@@ -17,7 +17,7 @@
     "./ui": "./src/ui/index.ts"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.json",
+    "build": "rm -rf dist && tsc -p tsconfig.json && cp src/domain/vendor/task-budget.json dist/domain/vendor/",
     "typecheck": "tsc -p tsconfig.json --noEmit && vue-tsc -p tsconfig.ui.json --noEmit",
     "test": "vitest run"
   },

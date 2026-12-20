@@ -1,5 +1,8 @@
-import { campusInstantSchema, campusStateSchema, type CampusState, type CampusPlan, type CampusTask } from "../contracts/index.js";
+import { campusInstantSchema, campusStateSchema, type CampusState, type CampusPlan } from "../contracts/index.js";
 import { campusPlanningCandidates, campusOverlappingOccurrences } from './recurrence.js';
+import { recommendCampusTasks } from "./task-budget.js";
+
+export { recommendCampusTasks };
 
 const compareId = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
@@ -7,19 +10,6 @@ const compareId = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 export function createEmptyCampusState(): CampusState {
   return { version: 1, places: [], events: [], tasks: [], routes: [],
     settings: { originId: null, bufferMinutes: 5, timezone: "Asia/Shanghai" } };
-}
-
-export function recommendCampusTasks(tasks: readonly CampusTask[], availableMinutes: number): CampusTask[] {
-  if (!Number.isSafeInteger(availableMinutes) || availableMinutes < 0) throw new Error("invalid_task_budget");
-  const priority = { high: 0, medium: 1, low: 2 };
-  const candidates = tasks.filter(task => task.status === "pending").slice().sort((a, b) =>
-    priority[a.priority] - priority[b.priority] || a.estimatedMinutes - b.estimatedMinutes || compareId(a.id, b.id));
-  const chosen: CampusTask[] = [];
-  let remaining = availableMinutes;
-  for (const task of candidates) {
-    if (task.estimatedMinutes <= remaining) { chosen.push(task); remaining -= task.estimatedMinutes; }
-  }
-  return chosen;
 }
 
 /** One immutable input snapshot drives UI and the read-only model tool. No network or writes. */

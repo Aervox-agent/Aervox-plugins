@@ -1,0 +1,6 @@
+{
+  "version": "0.1.0",
+  "eligibleStatus": "pending",
+  "priorityOrder": ["high", "medium", "low"],
+  "orderBy": ["priority", "minutes", "id"]
+}

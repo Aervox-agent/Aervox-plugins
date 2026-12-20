@@ -46,6 +46,10 @@
 
 在仓库根使用 `mise exec -- pnpm --filter @aervox/plugin-flowcampus test` 和 `./aervox ci all`。`.aervox-plugin` 分发包只携带声明与允许资源，不动态加载其中的 TypeScript/Vue 实现。
 
+## 出发前任务
+
+规划器读取随插件构建的 [任务规则](src/domain/vendor/task-budget.json)，与独立 FlowCampus 使用同一份 JSON。先筛选待办，再按优先级、分钟数、标识排序。任务超出剩余时间则跳过，继续寻找可完成的任务。规则调整后需要重新构建插件。路程、同地点处理和空档分钟数仍由插件独立计算。
+
 ## 当前边界
 
 本批接入现有 API Transport 的移动 Web/Android 配套界面和桌面宿主，当前候选补周课表、单次调课和 CSV/ICS 预览导入，精确配对审查与发布证据由 PR 保存。独立 Android M0 的插件配置 Port 与原生内部命令尚需接线，不能据此宣称手机脱离 API 已完成校园闭环。真实高德、GPS、系统通知、锁屏后台刷新和 3D 校园地图仍待后续交付。
