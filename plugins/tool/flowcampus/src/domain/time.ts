@@ -1,3 +1,8 @@
+import * as contracts from '@aervox/contracts';
+
+// The collection CI still builds against a host predating the calendar export.
+const { calendarDateLabel } = contracts as { calendarDateLabel?: (date: Date, zone: string) => string };
+
 /** Calendar arithmetic uses local dates, never elapsed 24-hour days across DST. */
 export function campusLocalParts(epoch: number, timezone: string): Record<string, string> {
   return Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: timezone, hourCycle: 'h23',
@@ -5,6 +10,7 @@ export function campusLocalParts(epoch: number, timezone: string): Record<string
   }).formatToParts(epoch).map(part => [part.type, part.value]));
 }
 export function campusLocalDate(instant: string | number, timezone: string): string {
+  if (calendarDateLabel) return calendarDateLabel(new Date(instant), timezone);
   const value = campusLocalParts(typeof instant === 'string' ? Date.parse(instant) : instant, timezone);
   return `${value.year}-${value.month}-${value.day}`;
 }

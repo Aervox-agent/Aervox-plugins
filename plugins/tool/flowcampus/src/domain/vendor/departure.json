@@ -1,0 +1,6 @@
+{
+  "version": "0.1.0",
+  "departureLead": ["travel", "buffer"],
+  "lateLead": ["travel"],
+  "soonThroughMinutes": 10
+}

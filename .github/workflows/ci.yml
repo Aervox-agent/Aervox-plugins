@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 env:
-  # This host validates shared setup, deletion ownership and the full campus schedule consumers.
-  HOST_COMMIT: ${{ inputs.host_commit || 'aa40550494eb4faeaae822b61dc9680d76a04744' }}
+  # Pin the host with the matching dependency lock and FlowCampus removal manifest.
+  HOST_COMMIT: ${{ inputs.host_commit || '21c3f843771174e2b4b183e38101f659c59f1991' }}
 
 jobs:
   integration:

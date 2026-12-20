@@ -28,7 +28,7 @@ describe("campus host-backed HTTP", () => {
   it("reads a snapshot and calculates the same revision without any writes", async () => {
     const h = host();
     const response = await invoke("GET", "plan", h.services);
-    expect(response.payload).toMatchObject({ revision: 2, lifecycleGeneration: "generation_1", plan: { freeMinutes: 16 } });
+    expect(response.payload).toMatchObject({ revision: 2, lifecycleGeneration: "generation_1", plan: { freeMinutes: 16, recommendedTasks: [{ id: "words" }, { id: "preview" }] } });
     expect(h.configuration.read).toHaveBeenCalledTimes(1); expect(h.configuration.save).not.toHaveBeenCalled();
   });
   it("returns an empty state without silently seeding or saving", async () => {
