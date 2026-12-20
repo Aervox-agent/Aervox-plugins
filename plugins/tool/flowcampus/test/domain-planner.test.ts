@@ -24,6 +24,14 @@ describe("campus deterministic plan", () => {
     expect(plan.nextEvent?.id).toBe("math");
     expect(plan.recommendedTasks.reduce((sum, task) => sum + task.estimatedMinutes, 0)).toBeLessThanOrEqual(plan.freeMinutes);
   });
+  it.each([
+    ["08:00:00.000", "relaxed", 11], ["08:00:00.001", "soon", 10],
+    ["08:10:59.999", "soon", 0], ["08:11:00.000", "leave_now", 0],
+    ["08:16:00.000", "leave_now", 0], ["08:16:00.001", "late", 0],
+  ])("keeps millisecond boundaries at %s", (time, status, minutes) => {
+    const plan = calculateCampusPlan(campusFixture(), `2026-10-26T${time}+08:00`);
+    expect(plan).toMatchObject({ departureStatus: status, freeMinutes: minutes, isLate: status === "late" });
+  });
   it("treats equal instants with different offsets identically", () => {
     expect(calculateCampusPlan(campusFixture(), "2026-10-25T23:55:00Z").departureAt)
       .toBe(calculateCampusPlan(campusFixture(), NOW).departureAt);
