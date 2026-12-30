@@ -129,16 +129,26 @@ describe('plugins/plugins/ui/focus-mode UI 组件', () => {
 
     });
 
+    it('keeps the timer panel available on hosts without a start action', async () => {
+      const openTool = vi.fn();
+      const context = contextWith({ navigation: { openTool } });
+      useFocusModeState(context).focusModeEnabled.value = true;
+      const wrapper = mountWith(FocusStudyCardActions, context);
+      await wrapper.findAll('button')[1].trigger('click');
+      expect(openTool).toHaveBeenCalledExactlyOnceWith('timer');
+    });
+
     it('FocusStudyCardActions.vue mounts and triggers operations on button clicks', async () => {
 
       const hostOpenDailyProblem = vi.fn();
 
       const openTool = vi.fn();
       const startFocusSession = vi.fn();
+      const focusSessionAction = ref('开始专注');
 
       const mockContext = {
 
-        navigation: { openTool, startFocusSession },
+        navigation: { openTool, startFocusSession, focusSessionAction },
 
         cards: { openDailyProblem: hostOpenDailyProblem },
 
@@ -168,6 +178,11 @@ describe('plugins/plugins/ui/focus-mode UI 组件', () => {
 
       expect(startFocusSession).toHaveBeenCalledTimes(1);
       expect(openTool).not.toHaveBeenCalled();
+      for (const action of ['查看计时', '继续专注', '再来一轮']) {
+        focusSessionAction.value = action;
+        await wrapper.vm.$nextTick();
+        expect(buttons[1].text()).toBe(action);
+      }
 
       await buttons[2].trigger('click');
 

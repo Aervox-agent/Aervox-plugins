@@ -9,7 +9,6 @@ import {
   type BuiltinUIPlugin,
   WorkbenchHeader,
   WorkbenchSidebar,
-  PomodoroToast,
   ProactiveToast,
   WorkbenchNavPill,
   WorkbenchSideCards,
@@ -266,10 +265,16 @@ const composer = useWorkbenchComposer({
 
 // 7. The composition root owns domain stores; cards and plugins receive explicit ports.
 const learning = useAervoxApi();
+// The previous host reads the two individual refs. Newer hosts format the
+// running, paused and completed states once for every card.
+const { timerRunning, formattedTime } = timer;
+const cardClock = {
+  timerRunning, formattedTime,
+  timerSummary: 'timerSummary' in timer ? timer.timerSummary : formattedTime,
+};
 const cards = useWorkbenchCards({
   learning,
-  timerRunning: timer.timerRunning,
-  formattedTime: timer.formattedTime,
+  ...cardClock,
   storyCount: computed(() => conversation.story.value.length),
   onOpenTool: layout.openTool,
   recordActivity: proactive.recordProactiveActivity,
@@ -566,11 +571,17 @@ provideWorkbenchContext(workbenchContext);
 
 const pluginApi = useAervoxPlugins();
 const pluginContext: UIPluginContext = Object.freeze({
-  navigation: Object.freeze({openTool: layout.openTool, startFocusSession: () => {
-    layout.openTool('timer');
-    if (!timer.timerRunning.value) timer.toggleTimer();
-  }, runMenuAction: layout.runMenuAction,
-    closeTaskCenter: () => { layout.taskCenterOpen.value = false; }, setQuietStartup: layout.setQuietStartup}),
+  navigation: Object.freeze({
+    openTool: layout.openTool,
+    startFocusSession() {
+      layout.openTool('timer');
+      if (!timerRunning.value) timer.toggleTimer();
+    },
+    focusSessionAction: 'focusSessionAction' in timer ? timer.focusSessionAction : undefined,
+    runMenuAction: layout.runMenuAction,
+    closeTaskCenter: () => { layout.taskCenterOpen.value = false; },
+    setQuietStartup: layout.setQuietStartup,
+  }),
   cards: Object.freeze({acquireSlotPreset: cards.acquireSlotPreset, reviewCount: cards.syncReviewCount}),
   conversation: Object.freeze({streaming: computed(() => conversation.streaming.value), latestAssistantText: computed(() => conversation.latestAssistantLine.value?.text ?? '')}),
   learning, pluginEvents, pluginState, sendMessage,
@@ -611,12 +622,13 @@ onMounted(() => {
     // ADR-027：角色名与称呼由 readCompanionIdentity 统一读取（含旧字段迁移），此处不再恢复
     if (typeof savedSettings.enterToSend === 'boolean') layout.enterToSend.value = savedSettings.enterToSend;
     if (typeof savedSettings.compactMode === 'boolean') layout.compactMode.value = savedSettings.compactMode;
-    if (typeof savedSettings.timerMinutes === 'number' && savedSettings.timerMinutes >= 1 && savedSettings.timerMinutes <= 60) {
-      timer.timerMinutes.value = savedSettings.timerMinutes;
+    const minutes = savedSettings.timerMinutes;
+    if (typeof minutes === 'number' && Number.isInteger(minutes) && minutes >= 1 && minutes <= 60) {
+      timer.timerMinutes.value = minutes;
+      timer.resetTimer();
     }
     if (typeof savedSettings.desktopCompanionEnabled === 'boolean') layout.desktopCompanionEnabled.value = savedSettings.desktopCompanionEnabled;
     if (typeof savedSettings.dailyReminder === 'boolean') layout.dailyReminder.value = savedSettings.dailyReminder;
-    timer.timerSeconds.value = timer.timerMinutes.value * 60;
   } catch {
     // Ignore malformed local preferences
   }
@@ -822,7 +834,6 @@ onUnmounted(() => {
       </div>
 
       <WorkbenchHeader />
-      <PomodoroToast />
       <ProactiveToast />
       <WorkbenchNavPill />
 
