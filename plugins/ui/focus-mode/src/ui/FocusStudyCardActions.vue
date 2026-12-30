@@ -13,7 +13,8 @@ function handleDailyProblem() {
 }
 
 function handleStartTimer() {
-  navigation?.openTool?.('timer');
+  if (navigation?.startFocusSession) navigation.startFocusSession();
+  else navigation?.openTool?.('timer');
 }
 
 function handleOpenMistakes() {

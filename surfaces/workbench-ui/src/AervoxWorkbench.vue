@@ -566,7 +566,10 @@ provideWorkbenchContext(workbenchContext);
 
 const pluginApi = useAervoxPlugins();
 const pluginContext: UIPluginContext = Object.freeze({
-  navigation: Object.freeze({openTool: layout.openTool, runMenuAction: layout.runMenuAction,
+  navigation: Object.freeze({openTool: layout.openTool, startFocusSession: () => {
+    layout.openTool('timer');
+    if (!timer.timerRunning.value) timer.toggleTimer();
+  }, runMenuAction: layout.runMenuAction,
     closeTaskCenter: () => { layout.taskCenterOpen.value = false; }, setQuietStartup: layout.setQuietStartup}),
   cards: Object.freeze({acquireSlotPreset: cards.acquireSlotPreset, reviewCount: cards.syncReviewCount}),
   conversation: Object.freeze({streaming: computed(() => conversation.streaming.value), latestAssistantText: computed(() => conversation.latestAssistantLine.value?.text ?? '')}),

@@ -134,10 +134,11 @@ describe('plugins/plugins/ui/focus-mode UI 组件', () => {
       const hostOpenDailyProblem = vi.fn();
 
       const openTool = vi.fn();
+      const startFocusSession = vi.fn();
 
       const mockContext = {
 
-        navigation: { openTool },
+        navigation: { openTool, startFocusSession },
 
         cards: { openDailyProblem: hostOpenDailyProblem },
 
@@ -165,7 +166,8 @@ describe('plugins/plugins/ui/focus-mode UI 组件', () => {
 
       await buttons[1].trigger('click');
 
-      expect(openTool).toHaveBeenCalledWith('timer');
+      expect(startFocusSession).toHaveBeenCalledTimes(1);
+      expect(openTool).not.toHaveBeenCalled();
 
       await buttons[2].trigger('click');
 
