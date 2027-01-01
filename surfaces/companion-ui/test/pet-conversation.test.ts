@@ -21,6 +21,17 @@ async function pet() {
   await flushPromises();
   return wrapper;
 }
+
+it('makes the character itself an accessible, low-noise interaction target', async () => {
+  const wrapper = mount(UISurfaceHost, { props: { plugin: definition, surface: 'companion', platform: 'desktop' }, global: { stubs: { CompanionAvatar: true } } });
+  await vi.waitFor(() => expect(wrapper.find('.pet-character').exists()).toBe(true));
+  const character = wrapper.get('.pet-character');
+  expect(character.attributes('role')).toBe('button');
+  expect(character.attributes('aria-label')).toBe('和桌宠互动');
+  await character.trigger('keydown', { key: 'Enter' });
+  expect(wrapper.get('.pet-bubble').text()).toContain('嗨～我在这儿哦');
+});
+
 it('keeps an uncertain submission editable and retries using the original reservation', async () => {
   streamTurn.mockRejectedValueOnce(new Error('acceptance lost')).mockImplementationOnce(async (_s,_c,cb,options)=>{await options.onAccepted('turn');cb.onDelta('好了');cb.onDone();});
   const wrapper = await pet();

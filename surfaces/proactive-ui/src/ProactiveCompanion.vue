@@ -12,7 +12,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch,
 import { useUISurfaceContext } from '@aervox/ui-host';
 import { useMaterial3 } from '@aervox/ui/material3';
 import { AervoxButton, AervoxDialog, ExtensionSlot } from '@aervox/ui/primitives';
-import { AervoxBrandMark, CompanionAvatar, UserQuestionComposer, getQuestionSubmissionIssue, isSameOriginalQuestion, readCompanionIdentity, useSessionDraft, useCompanionAvatarBinding, type QuestionSubmissionIssue } from '@aervox/ui/companion';
+import { AervoxBrandMark, CompanionAvatar, UserQuestionComposer, getQuestionSubmissionIssue, isSameOriginalQuestion, petReactSignal, readCompanionIdentity, useSessionDraft, useCompanionAvatarBinding, type QuestionSubmissionIssue } from '@aervox/ui/companion';
 import { AervoxHttpError, createConversationController, getClientTransport, useAervoxApi, useAervoxPlugins, useAervoxSessions, type SessionDeletionSelection } from '@aervox/api-client';
 import { createUIRegistry, provideUIRegistry, createWorkbenchPluginRuntime, createPluginEventBus, createPluginStateStore, provideUIPluginContext, resolveOutgoingMessage, type BuiltinUIPlugin, type UIPluginContext } from '@aervox/ui/plugin-api';
 import { ArrowUpRight, BookOpen, Copy, History, MessageCircle, Mic, NotebookPen, Paperclip, RotateCcw, Settings, Square, Sun, Volume2, X } from 'lucide-vue-next';
@@ -111,9 +111,13 @@ function onDeckScroll() {
 function goDeck(index: number, behavior: ScrollBehavior = 'smooth') {
   const track = deckTrack.value;
   if (!track) return;
-  if (typeof track.scrollTo === 'function') track.scrollTo({ left: index * track.clientWidth, behavior });
-  else track.scrollLeft = index * track.clientWidth;
-  deckIndex.value = index;
+  const nextIndex = Math.min(Math.max(index, 0), deckSize.value - 1);
+  const changed = deckIndex.value !== nextIndex;
+  if (!changed) return;
+  if (typeof track.scrollTo === 'function') track.scrollTo({ left: nextIndex * track.clientWidth, behavior });
+  else track.scrollLeft = nextIndex * track.clientWidth;
+  deckIndex.value = nextIndex;
+  petReactSignal('navigation', { priority: 'low', cooldownMs: 1800 });
 }
 
 /* ---------- 日记（今天 + 往期） ---------- */
@@ -334,7 +338,10 @@ function openModelConfiguration() {
   settingsOpen.value = true;
 }
 function openSettings() {
-  if (!props.interactionSuspended) settingsOpen.value = true;
+  if (!props.interactionSuspended) {
+    settingsOpen.value = true;
+    petReactSignal('settings-opened', { priority: 'low', cooldownMs: 2200 });
+  }
 }
 interface FailedTurn {
   content: string;
@@ -459,10 +466,17 @@ function dialogueCallbacks(previousContext: string, preserveReply = false) {
       finish(); waitingForReply.value = false; toolActivity.value = '';
       dialogueCtx.value = turnController.state.question ? '等待你的回答' : turnController.state.approval ? '等待工具授权' : receivedReply ? '' : previousContext;
       turnFeedback.value = receivedReply || turnController.state.question || turnController.state.approval ? undefined : {kind: 'completed', message: '本次回复已完成。'};
+      if (receivedReply) petReactSignal('success', { priority: 'normal', cooldownMs: 1200 });
     },
     onError(error: unknown) { throw error; },
-    onUserQuestion() { finish(); waitingForReply.value = false; dialogueCtx.value = '等待你的回答'; },
-    onToolApproval() { finish(); waitingForReply.value = false; dialogueCtx.value = '等待工具授权'; },
+    onUserQuestion() {
+      finish(); waitingForReply.value = false; dialogueCtx.value = '等待你的回答';
+      petReactSignal('question', { priority: 'high', cooldownMs: 1000 });
+    },
+    onToolApproval() {
+      finish(); waitingForReply.value = false; dialogueCtx.value = '等待工具授权';
+      petReactSignal('approval', { priority: 'high', cooldownMs: 1000 });
+    },
     onEvent(event: { eventType?: string; data?: unknown }) {
       const name = (event.data as { name?: unknown } | undefined)?.name;
       if (event.eventType === 'tool_request' && typeof name === 'string' && DEVICE_TOOL_LABELS[name]) {
@@ -486,6 +500,7 @@ async function sendTurn(content: string, source: 'suggestion' | 'whisper' = 'sug
     sessionsOpen.value = true; return false;
   }
   clearTransientDialogueNotices();
+  petReactSignal('thinking', { priority: 'normal', cooldownMs: 1400 });
   sending.value = true; waitingForReply.value = true; stopPreparing = false;
   turnFeedback.value = undefined; failedTurn.value = undefined; finish();
   const previousContext = dialogueCtx.value;
@@ -523,6 +538,7 @@ async function sendTurn(content: string, source: 'suggestion' | 'whisper' = 'sug
     return turnController.state.status !== 'stopped';
   } catch (error) {
     if (!surface.signal.aborted) {
+      petReactSignal('failure', { priority: 'normal', cooldownMs: 1200 });
       finish(); waitingForReply.value = false;
       if (source === 'whisper') {
         if (turnController.state.turnId) {
@@ -573,6 +589,7 @@ async function answerQuestion(answers: AskUserQuestionAnswerItem[]) {
   const question = conversationState.value.question;
   if (!question || interactionBusy.value) return;
   interactionBusy.value = true;
+  petReactSignal('thinking', { priority: 'normal', cooldownMs: 1400 });
   let saved = false;
   try {
     await turnController.answer(answers); saved = true;
@@ -593,6 +610,7 @@ async function answerQuestion(answers: AskUserQuestionAnswerItem[]) {
 async function decideApproval(decision: 'granted' | 'denied') {
   if (interactionBusy.value || sending.value) return;
   interactionBusy.value = true; sending.value = true;
+  petReactSignal(decision === 'granted' ? 'thinking' : 'failure', { priority: 'normal', cooldownMs: 1200 });
   turnFeedback.value = undefined;
   try { await turnController.decide(decision, dialogueCallbacks(dialogueCtx.value, hasTurnReply)); }
   catch { turnFeedback.value = {kind: observationFailed() ? 'observer-error' : 'connection-error', message: '授权或续跑连接失败，请重试。'}; }
@@ -601,10 +619,12 @@ async function decideApproval(decision: 'granted' | 'denied') {
 
 function openResume() {
   const target = resumeSession.value;
+  petReactSignal('navigation', { priority: 'low', cooldownMs: 1800 });
   if (target) openMobileHistory(target.id, target.title);
   else void openWhisper();
 }
 function openDiary() {
+  petReactSignal('navigation', { priority: 'low', cooldownMs: 1800 });
   todayOpen.value = false;
   if (material3) goDeck(3);
   else diaryOpen.value = true;
@@ -1057,7 +1077,7 @@ onBeforeUnmount(() => {
     <div class="pc-stage">
       <div class="pc-pet-wrap">
         <div class="pc-pet-status">{{ companionStatus }}</div>
-        <CompanionAvatar :model="avatarBinding.model.value" :binding-state="avatarBinding.state.value" @retry-binding="avatarBinding.refresh" />
+        <CompanionAvatar :model="avatarBinding.model.value" framing="room" :binding-state="avatarBinding.state.value" @retry-binding="avatarBinding.refresh" />
       </div>
     </div>
 

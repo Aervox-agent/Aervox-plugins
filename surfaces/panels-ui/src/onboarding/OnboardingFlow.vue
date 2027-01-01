@@ -161,7 +161,7 @@ onBeforeUnmount(() => {
     <div class="onboarding-layout">
       <aside class="onboarding-presence" aria-label="形象预览">
         <p class="onboarding-greeting">{{ cue }}</p>
-        <CompanionAvatar :model="avatarModel" :binding-state="avatarBindingState" :preview="true" class="onboarding-character" @retry-binding="refreshAvatarBinding" />
+        <CompanionAvatar :model="avatarModel" framing="preview" :binding-state="avatarBindingState" :preview="true" class="onboarding-character" @retry-binding="refreshAvatarBinding" />
         <div class="onboarding-character-caption"><strong>{{ identity.companionName.trim() || '小隅' }}</strong><span>{{ avatarModel.displayName }} · Live2D</span></div>
       </aside>
       <section class="onboarding-panel">

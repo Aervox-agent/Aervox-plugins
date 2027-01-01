@@ -48,6 +48,7 @@ import {
   MizukiExpression,
   petReact,
   petReactKind,
+  petReactSignal,
 } from '@aervox/ui/workbench';
 import { useUISurfaceContext } from '@aervox/ui-host';
 import { PanelLeft } from 'lucide-vue-next';
@@ -140,9 +141,10 @@ const layout = useWorkbenchLayout(props, {
 // 3. Timer Composable
 const timer = useWorkbenchTimer({
   onSaveSettings: () => layout.saveSettings(timer.timerMinutes.value),
-  onPetReact: (kind) => {
-    if (kind === 'nod') petReactKind('nod', { expression: MizukiExpression.face_serious_01 });
-    else petReactKind('tilthead', { expression: MizukiExpression.face_smile_01 });
+  onPetSignal: (kind) => {
+    if (kind === 'started') petReactSignal('focus-started', { expression: MizukiExpression.face_smile_01 });
+    else if (kind === 'completed') petReactSignal('focus-completed', { expression: MizukiExpression.face_serious_01 });
+    else petReactSignal('navigation', { expression: MizukiExpression.face_notice_01, priority: 'low' });
   },
 });
 
@@ -390,7 +392,7 @@ async function sendMessage(value = composer.input.value, options?: { metadata?: 
   composer.input.value = '';
   lastSubmissionView = {sessionId: submittedSessionId, lineId: liveAssistantLine.id};
   conversation.streaming.value = true;
-  petReactKind('think', { lookAtEl: '.message-panel' });
+  petReactSignal('thinking', { lookAtEl: '.message-panel' });
   await conversation.scrollStoryToBottom();
   proactive.recordProactiveActivity('aervox.activity', 'conversation.turn_submitted', text, {
     hasMetadata: Boolean(turnMetadata),
@@ -444,11 +446,11 @@ async function sendMessage(value = composer.input.value, options?: { metadata?: 
           }
           if (!liveAssistantLine.text && !conversation.pendingApproval.value && !conversation.activeQuestion.value) liveAssistantLine.text = '这次没有收到可展示的回答，请再试一次。';
           void conversation.scrollStoryToBottom();
-          petReactKind('glad', { expression: MizukiExpression.face_smile_01, speak: liveAssistantLine.text });
+          petReactSignal('success', { expression: MizukiExpression.face_smile_01, speak: liveAssistantLine.text });
         },
         onUserQuestion: () => {
           deltaBatch.flush();
-          petReactKind('tilthead', { lookAtEl: '.side-cards', lookDuration: 3200 });
+          petReactSignal('question', { lookAtEl: '.side-cards', lookDuration: 3200 });
           void conversation.scrollStoryToBottom();
         },
         // CR-060：宿主只把通用插件事件转发到总线，不解释事件类型与载荷
@@ -458,6 +460,7 @@ async function sendMessage(value = composer.input.value, options?: { metadata?: 
         },
         onToolApproval: () => {
           deltaBatch.flush();
+          petReactSignal('approval', { lookAtEl: '.side-cards', lookDuration: 3200 });
           void conversation.scrollStoryToBottom();
         },
       };
@@ -484,7 +487,7 @@ async function sendMessage(value = composer.input.value, options?: { metadata?: 
       liveAssistantLine.text = error instanceof Error ? `连接失败：${error.message}` : '连接失败，请稍后重试。';
       composer.restoreFailedDraft();
     }
-    petReactKind('sad', { expression: MizukiExpression.face_sad_01 });
+    petReactSignal('failure', { expression: MizukiExpression.face_sad_01 });
   } finally {
     deltaBatch.flush();
     conversation.streaming.value = false;
@@ -835,7 +838,7 @@ onUnmounted(() => {
     <template v-else>
       <div class="companion-stage">
         <div v-if="layout.showCompanionEnabled.value" class="immersive-pet" aria-label="桌宠区域">
-          <CompanionAvatar :model="avatarBinding.model.value" :binding-state="avatarBinding.state.value" @retry-binding="avatarBinding.refresh" />
+          <CompanionAvatar :model="avatarBinding.model.value" framing="room" :binding-state="avatarBinding.state.value" @retry-binding="avatarBinding.refresh" />
         </div>
         <WorkbenchSideCards />
       </div>
