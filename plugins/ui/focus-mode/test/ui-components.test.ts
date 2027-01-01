@@ -63,7 +63,7 @@ describe('plugins/plugins/ui/focus-mode UI 组件', () => {
       focusModeEnabled.value = false;
       const header = mountWith(FocusModeSwitch, context);
       const settings = mountWith(FocusSettingsRow, context);
-      expect(header.find('.study-switch-label').text()).toBe('专注模式');
+      expect(header.find('.study-switch-label').text()).toBe('引导式学习');
       expect((settings.get('[role="switch"]').element as HTMLInputElement).checked).toBe(false);
       await header.get('[role="switch"]').setValue(true);
       expect(focusModeEnabled.value).toBe(true);

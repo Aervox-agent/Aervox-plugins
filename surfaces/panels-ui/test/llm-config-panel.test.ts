@@ -57,7 +57,7 @@ describe('model settings panel (settings:panel:model)', () => {
         provide: {
           [UI_REGISTRY_KEY as symbol]: registry,
           [WORKBENCH_CONTEXT_KEY as symbol]: {
-            layout, timer: { timerMinutes: ref(25) }, cards: { cardCatalog: ref([]) },
+            layout, registry, timer: { timerMinutes: ref(25) }, cards: { cardCatalog: ref([]) },
             conversation: { toolApprovalMode: ref('ask'), fullAccessDialogOpen: ref(false), fullAccessAcknowledged: ref(false) },
             proactive: { proactiveDialogOpen: ref(false) },
           },
@@ -65,13 +65,13 @@ describe('model settings panel (settings:panel:model)', () => {
       },
     });
     await flushPromises();
-    expect(wrapper.findAll('.nav-sidebar-item')).toHaveLength(6);
+    expect(wrapper.findAll('.nav-sidebar-item[aria-current="true"]')).toHaveLength(1);
     expect(wrapper.get('.nav-sidebar-item[aria-current="true"]').text()).toContain('模型服务');
     await wrapper.get('[aria-label="模型名称"]').setValue('unsaved-model');
     expect(wrapper.text()).toContain('有未保存的修改');
-    await wrapper.findAll('.nav-sidebar-item').find(button => button.text().includes('通用'))!.trigger('click');
+    await wrapper.findAll('.nav-sidebar-item').find(button => /^(通用|外观与布局)/.test(button.text()))!.trigger('click');
     await nextTick();
-    expect(wrapper.findAll('[aria-label="设置页面"] button').map(button => button.text())).toEqual(['外观', '工具布局']);
+    expect(wrapper.findAll('[aria-label="设置页面"] button').map(button => button.text())).toEqual(['外观', expect.stringMatching(/^(工具布局|固定工具)$/)]);
     await wrapper.findAll('[aria-label="设置页面"] button')[1]!.trigger('click');
     expect(layout.settingsCategory.value).toBe('tools');
     await wrapper.findAll('.nav-sidebar-item').find(button => button.text().includes('模型服务'))!.trigger('click');

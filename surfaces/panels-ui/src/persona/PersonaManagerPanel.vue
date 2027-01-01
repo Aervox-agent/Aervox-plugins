@@ -222,7 +222,7 @@ function formatDate(isoString: string): string {
     <div v-if="loading" class="persona-loading">加载人格设定…</div>
     <p v-else-if="error" class="persona-error">{{ error }}</p>
     <p v-else-if="personas.length === 0" class="persona-empty">
-      暂无自定义人格角色。点击右上角「创建人格」或「导入人格」开始配置。
+      尚未创建自定义人格
     </p>
 
     <div v-else class="settings-list persona-card-grid">

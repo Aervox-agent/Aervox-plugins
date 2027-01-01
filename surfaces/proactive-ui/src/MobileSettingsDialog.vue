@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type Component } from 'vue';
-import { AervoxButton, AervoxDialog, AervoxDialogHeader } from '@aervox/ui/primitives';
+import { AervoxButton, AervoxDialog, AervoxDialogHeader, AervoxSegmentedControl } from '@aervox/ui/primitives';
 import { useMaterial3, useMobileBackNavigation } from '@aervox/ui/material3';
 
 const props = defineProps<{
@@ -22,6 +22,7 @@ const available = computed(() => categories.filter(item => props.panels.some(pan
 watch(available, items => {
   if (items.length && !items.some(item => item.id === selected.value)) selected.value = items[0]!.id;
 }, { immediate: true });
+const tabOptions = computed(() => available.value.map(({ id, label }) => ({ value: id, label })));
 const activePanel = computed(() => props.panels.find(panel => panel.category === selected.value)?.component);
 const activeTabIndex = computed(() => Math.max(0, available.value.findIndex(item => item.id === selected.value)));
 function selectMaterialTab(event: Event) {
@@ -77,16 +78,13 @@ defineExpose({ selectCategory });
         </component>
       </div>
     </template>
-    <nav v-if="!material3" class="mobile-settings-tabs" aria-label="设置分类">
-      <button
-        v-for="item in available"
-        :key="item.id"
-        type="button"
-        :aria-pressed="selected === item.id"
-        @click="selected = item.id"
-      >{{ item.label }}</button>
+    <template v-if="!material3" #header-actions>
+      <AervoxButton variant="ghost" @click="configureCompanion">打开引导</AervoxButton>
+    </template>
+    <nav v-if="!material3 && available.length > 1" class="mobile-settings-tabs" aria-label="设置分类">
+      <AervoxSegmentedControl v-model="selected" variant="tabs" :options="tabOptions" label="设置页面" />
     </nav>
-    <div class="mobile-first-run-setup"><span>名字、称呼与首次设置</span><AervoxButton @click="configureCompanion">打开引导</AervoxButton></div>
+    <div v-if="material3" class="mobile-first-run-setup"><span>名字与称呼</span><AervoxButton @click="configureCompanion">打开引导</AervoxButton></div>
     <div ref="panelScroll" :id="'mobile-settings-panel-' + selected" :role="material3 ? 'tabpanel' : undefined" :aria-labelledby="material3 ? 'mobile-settings-tab-' + selected : undefined" class="mobile-settings-panel">
       <KeepAlive>
         <component :is="activePanel" v-if="activePanel" :key="selected" />
@@ -97,13 +95,6 @@ defineExpose({ selectCategory });
 </template>
 
 <style scoped>
-.mobile-settings-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
-.mobile-settings-tabs button {
-  min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px;
-  font: inherit; color: var(--text-secondary); background: var(--bg-main); cursor: pointer;
-}
-.mobile-settings-tabs button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-.mobile-settings-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mobile-settings-material-tabs {
   --md-tabs-container-color: var(--md-sys-color-surface);
   display: block; width: 100%; margin: 0;

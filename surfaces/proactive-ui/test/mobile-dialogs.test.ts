@@ -205,7 +205,9 @@ describe('mobile read-only history panel', () => {
     await button(wrapper, '更早一页').trigger('click'); await flushPromises();
     expect(history.getPage).toHaveBeenNthCalledWith(2, 'ses_inspected', expect.objectContaining({ cursor: 'older_empty_page' }));
     expect(wrapper.text()).toContain('更早的保存记录');
-    expect(wrapper.text()).toContain('已到当前可读取记录的起点');
+    expect(wrapper.text()).not.toContain('更早一页');
+    await button(wrapper, '接着聊').trigger('click');
+    expect(wrapper.emitted('resume')).toHaveLength(1);
     expect(getSessionId()).toBe('ses_live'); expect(streamTurn).not.toHaveBeenCalled();
   });
   it('reads the explicitly inspected session, renders saved versions and withholds bodies before DOM rendering', async () => {

@@ -365,12 +365,12 @@ async function handleSave(): Promise<void> {
 
     <template v-else>
       <label class="settings-row settings-choice-row">
-        <span><strong>启用大模型服务</strong><small>控制是否在会话中启用此模型配置</small></span>
+        <span><strong>启用大模型服务</strong></span>
         <AervoxSwitch v-model="draft.enabled"   />
       </label>
 
       <div class="settings-field">
-        <span><strong>模型供应商</strong><small>选择主流预设或自定义兼容端点</small></span>
+        <span><strong>模型供应商</strong></span>
         <select
           :value="draft.providerType"
           aria-label="模型供应商"
@@ -393,7 +393,7 @@ async function handleSave(): Promise<void> {
       </div>
 
       <div class="settings-field">
-        <span><strong>服务基址 (Base URL)</strong><small>{{ currentPreset?.description }}</small></span>
+        <span><strong>服务基址 (Base URL)</strong></span>
         <input
           v-model="draft.baseUrl"
           aria-label="服务基址"

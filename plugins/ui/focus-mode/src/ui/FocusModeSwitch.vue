@@ -9,13 +9,13 @@ const { focusModeEnabled, setFocusModeEnabled } = useFocusModeState();
   <label
     class="floating-study-switch-wrap"
     :class="{ on: focusModeEnabled }"
-    :title="focusModeEnabled ? '专注模式已开启（点击关闭）' : '专注模式已关闭（点击开启）'"
+    :title="focusModeEnabled ? '引导式学习已开启（点击关闭）' : '引导式学习已关闭（点击开启）'"
   >
     <BookOpen :size="15" class="study-switch-icon" />
-    <span class="study-switch-label">专注模式</span>
+    <span class="study-switch-label">引导式学习</span>
     <AervoxSwitch
       :model-value="focusModeEnabled"
-      :aria-label="focusModeEnabled ? '关闭专注模式' : '开启专注模式'"
+      :aria-label="focusModeEnabled ? '关闭引导式学习' : '开启引导式学习'"
       @update:model-value="setFocusModeEnabled"
     />
   </label>

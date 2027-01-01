@@ -15,9 +15,9 @@ const { focusModeEnabled, toggleFocusMode } = useFocusModeState();
     v-if="focusModeEnabled"
     type="button"
     class="composer-mode-chip"
-    title="专注模式已开启（点击关闭）"
+    title="引导式学习已开启（点击关闭）"
     @click.stop="toggleFocusMode"
   >
-    专注模式
+    引导式学习
   </button>
 </template>

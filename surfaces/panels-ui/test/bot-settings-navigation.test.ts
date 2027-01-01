@@ -20,7 +20,7 @@ it('opens the registered platform panel from settings navigation', async () => {
       provide: {
         [UI_REGISTRY_KEY as symbol]: registry,
         [WORKBENCH_CONTEXT_KEY as symbol]: {
-          layout, timer: { timerMinutes: ref(25) }, cards: { cardCatalog: ref([]) },
+          layout, registry, timer: { timerMinutes: ref(25) }, cards: { cardCatalog: ref([]) },
           conversation: { toolApprovalMode: ref('ask'), fullAccessDialogOpen: ref(false), fullAccessAcknowledged: ref(false) },
           proactive: { proactiveDialogOpen: ref(false) },
         },
@@ -28,11 +28,12 @@ it('opens the registered platform panel from settings navigation', async () => {
     },
   });
   await flushPromises();
-  const entry = wrapper.findAll('.nav-sidebar-item').find(item => item.text().includes('机器人连接'));
+  // A standalone connection is the first enabled page of the combined group.
+  const entry = wrapper.findAll('.nav-sidebar-item').find(item => /机器人连接|扩展与连接/.test(item.text()));
   expect(entry).toBeDefined();
   await entry!.trigger('click');
   await flushPromises();
   expect(layout.settingsCategory.value).toBe('bots');
   expect(wrapper.get('[aria-label="机器人面板测试"]').text()).toBe('平台面板已挂载');
-  expect(wrapper.get('.nav-sidebar-item[aria-current="true"]').text()).toContain('机器人连接');
+  expect(wrapper.get('.nav-sidebar-item[aria-current="true"]').element).toBe(entry!.element);
 });

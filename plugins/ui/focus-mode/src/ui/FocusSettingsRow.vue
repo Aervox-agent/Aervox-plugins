@@ -17,8 +17,8 @@ const isAvailable = isPluginAvailable('ap-ui-focus-mode') ?? true;
 <template>
   <label v-if="isAvailable" class="settings-row settings-choice-row">
     <span>
-      <strong>专注模式</strong>
-      <small>启用专属启发式教学与防剧透规则</small>
+      <strong>引导式学习</strong>
+      <small>先给提示，再逐步讲解</small>
     </span>
     <AervoxSwitch :model-value="focusModeEnabled" @update:model-value="setFocusModeEnabled" />
   </label>

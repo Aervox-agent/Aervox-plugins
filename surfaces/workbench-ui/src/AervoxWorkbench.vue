@@ -583,7 +583,12 @@ const pluginContext: UIPluginContext = Object.freeze({
     setQuietStartup: layout.setQuietStartup,
   }),
   cards: Object.freeze({acquireSlotPreset: cards.acquireSlotPreset, reviewCount: cards.syncReviewCount}),
-  conversation: Object.freeze({streaming: computed(() => conversation.streaming.value), latestAssistantText: computed(() => conversation.latestAssistantLine.value?.text ?? '')}),
+  conversation: Object.freeze({
+    streaming: computed(() => conversation.streaming.value),
+    latestAssistantText: computed(() => conversation.latestAssistantLine.value?.text ?? ''),
+    canSendSuggestion: computed(() => !conversation.historyBlocked.value && !composer.input.value.trim()
+      && !composer.pendingAttachments.value.length && !composer.attachmentUploading.value),
+  }),
   learning, pluginEvents, pluginState, sendMessage,
   async refreshPluginUI() {
     await pluginApi.loadPlugins();
@@ -698,8 +703,10 @@ onMounted(() => {
     const bridge = desktopProactiveBridge;
     removeProactiveStatusListener = bridge?.onStatusChange((status) => {
       proactive.proactiveStatus.value = status;
-      proactive.proactiveAutostart.value = status.persistence.autostart;
-      proactive.proactiveBackground.value = status.persistence.background;
+      if (!proactive.proactiveDialogOpen.value) {
+        proactive.proactiveAutostart.value = status.persistence.autostart;
+        proactive.proactiveBackground.value = status.persistence.background;
+      }
     });
     void proactive.refreshProactiveStatus();
   }

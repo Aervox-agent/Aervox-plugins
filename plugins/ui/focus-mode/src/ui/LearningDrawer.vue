@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, isRef, ref } from 'vue';
 import {
   BookOpen,
   Check,
@@ -8,8 +8,9 @@ import {
   X,
 } from 'lucide-vue-next';
 import { AervoxNavDialog, AervoxButton, AervoxCard, AervoxSegmentedControl, AervoxSettingsHeading } from '@aervox/ui/primitives';
+import { useUIPluginContext } from '@aervox/ui/plugin-api';
 import { useFocusModeState, learningNavItems } from './plugin-state';
-const { activeLearningView, learningOpen } = useFocusModeState();
+const { activeLearningView, learningOpen, openLearningView } = useFocusModeState();
 import { useFocusLearning } from './useFocusLearning';
 import ReviewLearningView from './ReviewLearningView.vue';
 
@@ -56,6 +57,26 @@ const {
   reloadLearning,
 } = useFocusLearning();
 
+const context = useUIPluginContext();
+const startingQuiz = ref(false);
+const quizBlocked = computed(() => {
+  const conversation = context.conversation;
+  const gate = conversation && 'canSendSuggestion' in conversation ? conversation.canSendSuggestion : undefined;
+  return !context.sendMessage || startingQuiz.value || conversation?.streaming.value || (isRef(gate) && !gate.value);
+});
+async function startQuiz() {
+  if (quizBlocked.value) return;
+  startingQuiz.value = true;
+  learningOpen.value = false;
+  try {
+    await context.sendMessage('来几道题', { metadata: { mode: 'focus', intent: 'quiz' } });
+  } catch {
+    // Sending and recovery feedback belong to the original conversation.
+  } finally {
+    startingQuiz.value = false;
+  }
+}
+
 const hasActiveMistakes = computed(() => mistakes.value.some((item) => item.status === 'active'));
 </script>
 
@@ -63,7 +84,6 @@ const hasActiveMistakes = computed(() => mistakes.value.some((item) => item.stat
   <AervoxNavDialog
     v-model="learningOpen"
     title="学习能力"
-    subtitle="知识复习、学习规划与错题重练"
     :icon="BookOpen"
     :items="learningNavItems"
     :active-key="activeLearningView"
@@ -76,6 +96,14 @@ const hasActiveMistakes = computed(() => mistakes.value.some((item) => item.stat
     <template #content>
       <p v-if="apiError" class="drawer-error" role="alert">{{ apiError }}</p>
       <ReviewLearningView v-if="activeLearningView === 'review'" />
+      <div v-else-if="activeLearningView === 'quiz'" class="learning-detail">
+        <AervoxSettingsHeading title="练习" description="开始后会在当前对话中发送「来几道题」" />
+        <p v-if="quizBlocked" role="status">请先处理当前对话的请求、草稿或附件。</p>
+        <div class="quiz-actions">
+          <AervoxButton variant="primary" :disabled="quizBlocked" @click="startQuiz">开始出题</AervoxButton>
+          <AervoxButton variant="secondary" @click="openLearningView('mistake')">错题重练</AervoxButton>
+        </div>
+      </div>
       <div v-else-if="activeLearningView === 'study'" class="learning-detail">
 
           <!-- AI 学习规划生成 -->
@@ -280,3 +308,7 @@ const hasActiveMistakes = computed(() => mistakes.value.some((item) => item.stat
       </template>
     </AervoxNavDialog>
   </template>
+
+<style scoped>
+.quiz-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+</style>
