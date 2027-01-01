@@ -9,7 +9,6 @@ import {
   type BuiltinUIPlugin,
   WorkbenchHeader,
   WorkbenchSidebar,
-  PomodoroToast,
   ProactiveToast,
   WorkbenchNavPill,
   WorkbenchSideCards,
@@ -49,6 +48,7 @@ import {
   MizukiExpression,
   petReact,
   petReactKind,
+  petReactSignal,
 } from '@aervox/ui/workbench';
 import { useUISurfaceContext } from '@aervox/ui-host';
 import { PanelLeft } from 'lucide-vue-next';
@@ -141,9 +141,10 @@ const layout = useWorkbenchLayout(props, {
 // 3. Timer Composable
 const timer = useWorkbenchTimer({
   onSaveSettings: () => layout.saveSettings(timer.timerMinutes.value),
-  onPetReact: (kind) => {
-    if (kind === 'nod') petReactKind('nod', { expression: MizukiExpression.face_serious_01 });
-    else petReactKind('tilthead', { expression: MizukiExpression.face_smile_01 });
+  onPetSignal: (kind) => {
+    if (kind === 'started') petReactSignal('focus-started', { expression: MizukiExpression.face_smile_01 });
+    else if (kind === 'completed') petReactSignal('focus-completed', { expression: MizukiExpression.face_serious_01 });
+    else petReactSignal('navigation', { expression: MizukiExpression.face_notice_01, priority: 'low' });
   },
 });
 
@@ -266,10 +267,16 @@ const composer = useWorkbenchComposer({
 
 // 7. The composition root owns domain stores; cards and plugins receive explicit ports.
 const learning = useAervoxApi();
+// The previous host reads the two individual refs. Newer hosts format the
+// running, paused and completed states once for every card.
+const { timerRunning, formattedTime } = timer;
+const cardClock = {
+  timerRunning, formattedTime,
+  timerSummary: 'timerSummary' in timer ? timer.timerSummary : formattedTime,
+};
 const cards = useWorkbenchCards({
   learning,
-  timerRunning: timer.timerRunning,
-  formattedTime: timer.formattedTime,
+  ...cardClock,
   storyCount: computed(() => conversation.story.value.length),
   onOpenTool: layout.openTool,
   recordActivity: proactive.recordProactiveActivity,
@@ -385,7 +392,7 @@ async function sendMessage(value = composer.input.value, options?: { metadata?: 
   composer.input.value = '';
   lastSubmissionView = {sessionId: submittedSessionId, lineId: liveAssistantLine.id};
   conversation.streaming.value = true;
-  petReactKind('think', { lookAtEl: '.message-panel' });
+  petReactSignal('thinking', { lookAtEl: '.message-panel' });
   await conversation.scrollStoryToBottom();
   proactive.recordProactiveActivity('aervox.activity', 'conversation.turn_submitted', text, {
     hasMetadata: Boolean(turnMetadata),
@@ -439,11 +446,11 @@ async function sendMessage(value = composer.input.value, options?: { metadata?: 
           }
           if (!liveAssistantLine.text && !conversation.pendingApproval.value && !conversation.activeQuestion.value) liveAssistantLine.text = '这次没有收到可展示的回答，请再试一次。';
           void conversation.scrollStoryToBottom();
-          petReactKind('glad', { expression: MizukiExpression.face_smile_01, speak: liveAssistantLine.text });
+          petReactSignal('success', { expression: MizukiExpression.face_smile_01, speak: liveAssistantLine.text });
         },
         onUserQuestion: () => {
           deltaBatch.flush();
-          petReactKind('tilthead', { lookAtEl: '.side-cards', lookDuration: 3200 });
+          petReactSignal('question', { lookAtEl: '.side-cards', lookDuration: 3200 });
           void conversation.scrollStoryToBottom();
         },
         // CR-060：宿主只把通用插件事件转发到总线，不解释事件类型与载荷
@@ -453,6 +460,7 @@ async function sendMessage(value = composer.input.value, options?: { metadata?: 
         },
         onToolApproval: () => {
           deltaBatch.flush();
+          petReactSignal('approval', { lookAtEl: '.side-cards', lookDuration: 3200 });
           void conversation.scrollStoryToBottom();
         },
       };
@@ -479,7 +487,7 @@ async function sendMessage(value = composer.input.value, options?: { metadata?: 
       liveAssistantLine.text = error instanceof Error ? `连接失败：${error.message}` : '连接失败，请稍后重试。';
       composer.restoreFailedDraft();
     }
-    petReactKind('sad', { expression: MizukiExpression.face_sad_01 });
+    petReactSignal('failure', { expression: MizukiExpression.face_sad_01 });
   } finally {
     deltaBatch.flush();
     conversation.streaming.value = false;
@@ -566,10 +574,24 @@ provideWorkbenchContext(workbenchContext);
 
 const pluginApi = useAervoxPlugins();
 const pluginContext: UIPluginContext = Object.freeze({
-  navigation: Object.freeze({openTool: layout.openTool, runMenuAction: layout.runMenuAction,
-    closeTaskCenter: () => { layout.taskCenterOpen.value = false; }, setQuietStartup: layout.setQuietStartup}),
+  navigation: Object.freeze({
+    openTool: layout.openTool,
+    startFocusSession() {
+      layout.openTool('timer');
+      if (!timerRunning.value) timer.toggleTimer();
+    },
+    focusSessionAction: 'focusSessionAction' in timer ? timer.focusSessionAction : undefined,
+    runMenuAction: layout.runMenuAction,
+    closeTaskCenter: () => { layout.taskCenterOpen.value = false; },
+    setQuietStartup: layout.setQuietStartup,
+  }),
   cards: Object.freeze({acquireSlotPreset: cards.acquireSlotPreset, reviewCount: cards.syncReviewCount}),
-  conversation: Object.freeze({streaming: computed(() => conversation.streaming.value), latestAssistantText: computed(() => conversation.latestAssistantLine.value?.text ?? '')}),
+  conversation: Object.freeze({
+    streaming: computed(() => conversation.streaming.value),
+    latestAssistantText: computed(() => conversation.latestAssistantLine.value?.text ?? ''),
+    canSendSuggestion: computed(() => !conversation.historyBlocked.value && !composer.input.value.trim()
+      && !composer.pendingAttachments.value.length && !composer.attachmentUploading.value),
+  }),
   learning, pluginEvents, pluginState, sendMessage,
   async refreshPluginUI() {
     await pluginApi.loadPlugins();
@@ -608,12 +630,13 @@ onMounted(() => {
     // ADR-027：角色名与称呼由 readCompanionIdentity 统一读取（含旧字段迁移），此处不再恢复
     if (typeof savedSettings.enterToSend === 'boolean') layout.enterToSend.value = savedSettings.enterToSend;
     if (typeof savedSettings.compactMode === 'boolean') layout.compactMode.value = savedSettings.compactMode;
-    if (typeof savedSettings.timerMinutes === 'number' && savedSettings.timerMinutes >= 1 && savedSettings.timerMinutes <= 60) {
-      timer.timerMinutes.value = savedSettings.timerMinutes;
+    const minutes = savedSettings.timerMinutes;
+    if (typeof minutes === 'number' && Number.isInteger(minutes) && minutes >= 1 && minutes <= 60) {
+      timer.timerMinutes.value = minutes;
+      timer.resetTimer();
     }
     if (typeof savedSettings.desktopCompanionEnabled === 'boolean') layout.desktopCompanionEnabled.value = savedSettings.desktopCompanionEnabled;
     if (typeof savedSettings.dailyReminder === 'boolean') layout.dailyReminder.value = savedSettings.dailyReminder;
-    timer.timerSeconds.value = timer.timerMinutes.value * 60;
   } catch {
     // Ignore malformed local preferences
   }
@@ -683,8 +706,10 @@ onMounted(() => {
     const bridge = desktopProactiveBridge;
     removeProactiveStatusListener = bridge?.onStatusChange((status) => {
       proactive.proactiveStatus.value = status;
-      proactive.proactiveAutostart.value = status.persistence.autostart;
-      proactive.proactiveBackground.value = status.persistence.background;
+      if (!proactive.proactiveDialogOpen.value) {
+        proactive.proactiveAutostart.value = status.persistence.autostart;
+        proactive.proactiveBackground.value = status.persistence.background;
+      }
     });
     void proactive.refreshProactiveStatus();
   }
@@ -813,13 +838,12 @@ onUnmounted(() => {
     <template v-else>
       <div class="companion-stage">
         <div v-if="layout.showCompanionEnabled.value" class="immersive-pet" aria-label="桌宠区域">
-          <CompanionAvatar :model="avatarBinding.model.value" :binding-state="avatarBinding.state.value" @retry-binding="avatarBinding.refresh" />
+          <CompanionAvatar :model="avatarBinding.model.value" framing="room" :binding-state="avatarBinding.state.value" @retry-binding="avatarBinding.refresh" />
         </div>
         <WorkbenchSideCards />
       </div>
 
       <WorkbenchHeader />
-      <PomodoroToast />
       <ProactiveToast />
       <WorkbenchNavPill />
 

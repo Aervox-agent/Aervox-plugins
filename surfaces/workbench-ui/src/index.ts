@@ -6,7 +6,7 @@ export default defineUISurface({
   apiVersion: 1,
   surface: 'main',
   platforms: ['web', 'desktop', 'mobile'],
-  displayName: '标准工作台',
+  displayName: '完整工作台',
   description: '完整工作台：侧栏导航、会话流、卡片与设置。',
   load: async () => (await import('./AervoxWorkbench.vue')).default,
 });
@@ -17,7 +17,7 @@ export const compactSurface = defineUISurface({
   apiVersion: 1,
   surface: 'main',
   platforms: ['web', 'desktop', 'mobile'],
-  displayName: '紧凑工作台',
+  displayName: '紧凑对话',
   description: '单栏紧凑工作台：无侧栏与会话卡片，聚焦当前对话。',
   load: async () => (await import('./CompactWorkbench.vue')).default,
 });

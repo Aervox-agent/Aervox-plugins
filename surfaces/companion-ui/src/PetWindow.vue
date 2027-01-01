@@ -284,8 +284,8 @@ onBeforeUnmount(() => {
       </section>
     </transition>
     <div class="pet-stage">
-      <div class="pet-character">
-        <CompanionAvatar :model="avatarBinding.model.value" :binding-state="avatarBinding.state.value" @retry-binding="avatarBinding.refresh" @on-speak="onSpeak" />
+      <div class="pet-character" role="button" tabindex="0" aria-label="和桌宠互动" @click.stop="playGreeting" @keydown.enter.prevent="playGreeting" @keydown.space.prevent="playGreeting">
+        <CompanionAvatar :model="avatarBinding.model.value" framing="pet" :binding-state="avatarBinding.state.value" @retry-binding="avatarBinding.refresh" @on-speak="onSpeak" />
       </div>
     </div>
     <!-- 底部常驻条：快捷输入 + 展开/收起按钮；功能坞向上展开 -->

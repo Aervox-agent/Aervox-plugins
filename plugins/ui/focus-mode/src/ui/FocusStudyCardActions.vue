@@ -1,19 +1,23 @@
 <script setup lang="ts">
+import { isRef } from 'vue';
 import { CircleHelp, Clock3, Puzzle } from 'lucide-vue-next';
 import { AervoxButton } from '@aervox/ui/primitives';
 import { useUIPluginContext } from '@aervox/ui/plugin-api';
 import { useFocusModeState } from './plugin-state';
-const { focusModeEnabled, openLearningView } = useFocusModeState();
 import { openDailyProblem } from './daily-problem';
 
+const { focusModeEnabled, openLearningView } = useFocusModeState();
 const { navigation } = useUIPluginContext();
+const focusAction = 'focusSessionAction' in navigation && isRef(navigation.focusSessionAction)
+  ? navigation.focusSessionAction : undefined;
 
 function handleDailyProblem() {
   openDailyProblem();
 }
 
 function handleStartTimer() {
-  navigation?.openTool?.('timer');
+  if ('startFocusSession' in navigation && typeof navigation.startFocusSession === 'function') navigation.startFocusSession();
+  else navigation.openTool('timer');
 }
 
 function handleOpenMistakes() {
@@ -32,7 +36,7 @@ function handleOpenMistakes() {
     </AervoxButton>
     <AervoxButton variant="secondary" type="button" class="side-card-grid-item" @click.stop="handleStartTimer">
       <Clock3 :size="15" />
-      <span>开始专注</span>
+      <span>{{ focusAction ?? '开始专注' }}</span>
     </AervoxButton>
     <AervoxButton variant="secondary" type="button" class="side-card-grid-item" @click.stop="handleOpenMistakes">
       <Puzzle :size="15" />

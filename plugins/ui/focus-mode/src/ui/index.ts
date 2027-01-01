@@ -67,6 +67,7 @@ export function registerFocusModePlugin(
   const unregisterStudyCard = registry.registerCard({
     id: 'study',
     label: '学习规划',
+    ...{ group: '学习', keywords: ['学习计划', '路线图'] },
     description: 'AI 生成里程碑式学习路线图',
     icon: BookOpen,
     summary: () => `${focusLearning?.learningPlans.value?.length ?? 0} 份进行中规划`,
@@ -78,6 +79,7 @@ export function registerFocusModePlugin(
   const unregisterMistakeCard = registry.registerCard({
     id: 'mistake',
     label: '错题本',
+    ...{ group: '学习', keywords: ['错题练习', '错题重练'] },
     description: '针对性练习未掌握的题',
     icon: Puzzle,
     summary: () => `${focusLearning?.activeMistakeCount.value ?? 0} 题待掌握`,
@@ -87,15 +89,12 @@ export function registerFocusModePlugin(
 
   const unregisterQuizCard = registry.registerCard({
     id: 'quiz',
-    label: '刷题模式',
+    label: '练习',
+    ...{ group: '学习', keywords: ['刷题模式', '刷题', '出题', '做题'] },
     description: 'AI 现场出题，答错自动进错题本',
     icon: ClipboardList,
     summary: () => (focusLearning?.practiceSession.value || context?.learning?.activePracticeSession?.value) ? '进行中的练习' : 'AI 出题 · 即时判定',
-    action: () => {
-      if (context?.conversation?.streaming?.value) return;
-      // 出题意图是本插件自有语义，经 metadata 出站（宿主不解释其取值）
-      void context?.sendMessage?.('来几道题', { metadata: { mode: 'focus', intent: 'quiz' } });
-    },
+    action: () => openLearningView('quiz'),
     priority: 80,
   });
 

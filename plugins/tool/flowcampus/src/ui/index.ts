@@ -18,7 +18,7 @@ export const flowCampusUIPlugin: BuiltinUIPlugin = {
     const store = useCampusStore(context, lifecycle);
     const taskCenterCard = defineComponent({ setup: () => () => h(CampusCard, { beforeOpen: () => context.navigation.closeTaskCenter?.() }) });
     const cleanups = [
-      registry.registerCard({ id: 'ap-tool-flowcampus', label: '只争朝夕', description: '课程、出发时间与可用空档',
+      registry.registerCard({ id: 'ap-tool-flowcampus', label: '只争朝夕', ...{ group: '安排', keywords: ['校园规划', '课表', '日程'] }, description: '课程、出发时间与可用空档',
         icon: CalendarClock, summary: () => store.plan.value?.nextEvent?.title ?? '添加课程与路线',
         action: () => store.open(), priority: 70 }),
       registry.registerSlotComponent('sidecards:widgets', CampusCard, { id: 'flowcampus:card', priority: 70 }),

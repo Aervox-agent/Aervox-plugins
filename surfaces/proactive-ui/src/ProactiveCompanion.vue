@@ -11,11 +11,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from 'vue';
 import { useUISurfaceContext } from '@aervox/ui-host';
 import { useMaterial3 } from '@aervox/ui/material3';
-import { AervoxDialog, ExtensionSlot } from '@aervox/ui/primitives';
-import { AervoxBrandMark, CompanionAvatar, UserQuestionComposer, getQuestionSubmissionIssue, isSameOriginalQuestion, readCompanionIdentity, useSessionDraft, useCompanionAvatarBinding, type QuestionSubmissionIssue } from '@aervox/ui/companion';
+import { AervoxButton, AervoxDialog, ExtensionSlot } from '@aervox/ui/primitives';
+import { AervoxBrandMark, CompanionAvatar, UserQuestionComposer, getQuestionSubmissionIssue, isSameOriginalQuestion, petReactSignal, readCompanionIdentity, useSessionDraft, useCompanionAvatarBinding, type QuestionSubmissionIssue } from '@aervox/ui/companion';
 import { AervoxHttpError, createConversationController, getClientTransport, useAervoxApi, useAervoxPlugins, useAervoxSessions, type SessionDeletionSelection } from '@aervox/api-client';
 import { createUIRegistry, provideUIRegistry, createWorkbenchPluginRuntime, createPluginEventBus, createPluginStateStore, provideUIPluginContext, resolveOutgoingMessage, type BuiltinUIPlugin, type UIPluginContext } from '@aervox/ui/plugin-api';
-import { ArrowUpRight, BookOpen, Copy, History, Mic, Paperclip, RotateCcw, Settings, Square, Volume2, X } from 'lucide-vue-next';
+import { ArrowUpRight, BookOpen, Copy, History, MessageCircle, Mic, NotebookPen, Paperclip, RotateCcw, Settings, Square, Sun, Volume2, X } from 'lucide-vue-next';
 import type { AskUserQuestionAnswerItem, SessionItem, UserQuestionRequiredEventData } from '@aervox/contracts';
 import { useDialogueTyper } from './dialogue-typer';
 import MobileSettingsDialog from './MobileSettingsDialog.vue';
@@ -56,7 +56,6 @@ const materialMobile = material3 && surface.platform === 'mobile';
 const mobileScreen = ref<HTMLElement>();
 const dialogueFeedbackRegion = ref<HTMLElement>();
 const mobileInteractionRegion = ref<HTMLElement>();
-const mobileHomeActionsRegion = ref<HTMLElement>();
 // The Android composition root registers the official Material Web elements.
 // Other hosts keep their existing native controls and visual language.
 const buttonTag = (materialTag: string) => material3 ? materialTag : 'button';
@@ -93,10 +92,17 @@ const mobileSessionTitle = computed(() => sessions.activeSession.value?.title ??
   : sessions.activeSessionError.value ? sessions.activeSessionError.value.startsWith('当前会话已不存在') ? '当前会话不可用' : '当前会话未能确认'
   : sessionListError.value ? '会话读取失败' : sessions.activeSessionId.value && sessions.activeSessionId.value !== 'web_default' ? '当前会话未能确认' : '新对话'));
 
-/* ---------- 卡片堆叠（对话 / 会话 / 工具 / 日记，横向滑动切换） ---------- */
+/* ---------- 卡片堆叠（对话 / 今日 / 记录 / 日记，横向滑动切换） ---------- */
 const deckTrack = ref<HTMLDivElement>();
 const deckIndex = ref(0);
-const deckSize = computed(() => material3 ? 4 : 1);
+const destinations = ['对话', '今日', '记录', '日记'] as const;
+const deckSize = computed(() => material3 ? destinations.length : 1);
+const hasLearning = computed(() => !!props.learningPanel || !!registry.getSlotComponents('companion:cards').length);
+watch([deckIndex, hasLearning], ([index, enabled]) => {
+  if (material3 && index === 1 && enabled && !props.learningPanel && !learning.resources.reviews.loading.value) {
+    void learning.loadReviews().catch(() => undefined);
+  }
+});
 function onDeckScroll() {
   const track = deckTrack.value;
   if (!track || !track.clientWidth) return;
@@ -105,9 +111,13 @@ function onDeckScroll() {
 function goDeck(index: number, behavior: ScrollBehavior = 'smooth') {
   const track = deckTrack.value;
   if (!track) return;
-  if (typeof track.scrollTo === 'function') track.scrollTo({ left: index * track.clientWidth, behavior });
-  else track.scrollLeft = index * track.clientWidth;
-  deckIndex.value = index;
+  const nextIndex = Math.min(Math.max(index, 0), deckSize.value - 1);
+  const changed = deckIndex.value !== nextIndex;
+  if (!changed) return;
+  if (typeof track.scrollTo === 'function') track.scrollTo({ left: nextIndex * track.clientWidth, behavior });
+  else track.scrollLeft = nextIndex * track.clientWidth;
+  deckIndex.value = nextIndex;
+  petReactSignal('navigation', { priority: 'low', cooldownMs: 1800 });
 }
 
 /* ---------- 日记（今天 + 往期） ---------- */
@@ -210,7 +220,7 @@ const identity = readCompanionIdentity();
 const companionName = ref(identity.companionName);
 const greeting = '你好' + (identity.userAddress === '你' ? '' : '，' + identity.userAddress) + '，我是' + identity.companionName
   + '。想聊什么，直接告诉我。';
-const dialogueCtx = ref(props.nativeRuntime ? '本机对话' : '主动陪伴 · 每日开场');
+const dialogueCtx = ref(props.nativeRuntime ? '本机对话' : '');
 const { shown: dialogueText, streaming: dialogueTyping, say, appendDelta, finish } = useDialogueTyper(greeting);
 
 function relativeDay(iso: string): string {
@@ -327,6 +337,12 @@ function openModelConfiguration() {
   settingsDialog.value?.selectCategory('model');
   settingsOpen.value = true;
 }
+function openSettings() {
+  if (!props.interactionSuspended) {
+    settingsOpen.value = true;
+    petReactSignal('settings-opened', { priority: 'low', cooldownMs: 2200 });
+  }
+}
 interface FailedTurn {
   content: string;
   source: 'suggestion' | 'whisper';
@@ -369,7 +385,11 @@ const pluginContext: UIPluginContext = Object.freeze({
     runMenuAction: (action: () => void) => action(),
   }),
   cards: Object.freeze({ reviewCount: computed(() => learning.dueReviews.value.length) }),
-  conversation: Object.freeze({ streaming: computed(() => sending.value), latestAssistantText: computed(() => dialogueText.value) }),
+  conversation: Object.freeze({
+    streaming: computed(() => sending.value),
+    latestAssistantText: computed(() => dialogueText.value),
+    canSendSuggestion: computed(() => !sessionSwitchLocked.value && !whisperText.value.trim() && !attachment.value),
+  }),
   learning, pluginEvents, pluginState,
   isPluginAvailable: (id: string) => pluginRuntime?.isPluginAvailable(id) ?? false,
   refreshPluginUI,
@@ -390,6 +410,9 @@ let hasTurnReply = false;
 const chatPending = computed(() => sending.value || stopping.value || interactionBusy.value
   || ['submitting', 'observing', 'awaiting-input', 'awaiting-approval', 'observer-error'].includes(conversationState.value.status)
   || conversationState.value.retryAvailable === true);
+const todayRequest = computed(() => conversationState.value.question ? '有问题等你回答'
+  : conversationState.value.approval ? '有操作等你确认'
+    : conversationState.value.retryAvailable ? '上次发送需要处理' : '');
 const sessionSwitchLocked = computed(() => chatPending.value || sessionChanging.value || sessionManaging.value || diaryWriting.value);
 const switchLockReason = computed(() => diaryWriting.value ? '正在写日记，请等待完成后再发送、切换或新建会话。'
   : conversationState.value.retryAvailable && !conversationState.value.turnId
@@ -441,12 +464,19 @@ function dialogueCallbacks(previousContext: string, preserveReply = false) {
     onDone() {
       if (surface.signal.aborted) return;
       finish(); waitingForReply.value = false; toolActivity.value = '';
-      dialogueCtx.value = turnController.state.question ? '等待你的回答' : turnController.state.approval ? '等待工具授权' : receivedReply ? companionName.value + ' · 刚刚回复' : previousContext;
+      dialogueCtx.value = turnController.state.question ? '等待你的回答' : turnController.state.approval ? '等待工具授权' : receivedReply ? '' : previousContext;
       turnFeedback.value = receivedReply || turnController.state.question || turnController.state.approval ? undefined : {kind: 'completed', message: '本次回复已完成。'};
+      if (receivedReply) petReactSignal('success', { priority: 'normal', cooldownMs: 1200 });
     },
     onError(error: unknown) { throw error; },
-    onUserQuestion() { finish(); waitingForReply.value = false; dialogueCtx.value = '等待你的回答'; },
-    onToolApproval() { finish(); waitingForReply.value = false; dialogueCtx.value = '等待工具授权'; },
+    onUserQuestion() {
+      finish(); waitingForReply.value = false; dialogueCtx.value = '等待你的回答';
+      petReactSignal('question', { priority: 'high', cooldownMs: 1000 });
+    },
+    onToolApproval() {
+      finish(); waitingForReply.value = false; dialogueCtx.value = '等待工具授权';
+      petReactSignal('approval', { priority: 'high', cooldownMs: 1000 });
+    },
     onEvent(event: { eventType?: string; data?: unknown }) {
       const name = (event.data as { name?: unknown } | undefined)?.name;
       if (event.eventType === 'tool_request' && typeof name === 'string' && DEVICE_TOOL_LABELS[name]) {
@@ -470,6 +500,7 @@ async function sendTurn(content: string, source: 'suggestion' | 'whisper' = 'sug
     sessionsOpen.value = true; return false;
   }
   clearTransientDialogueNotices();
+  petReactSignal('thinking', { priority: 'normal', cooldownMs: 1400 });
   sending.value = true; waitingForReply.value = true; stopPreparing = false;
   turnFeedback.value = undefined; failedTurn.value = undefined; finish();
   const previousContext = dialogueCtx.value;
@@ -507,6 +538,7 @@ async function sendTurn(content: string, source: 'suggestion' | 'whisper' = 'sug
     return turnController.state.status !== 'stopped';
   } catch (error) {
     if (!surface.signal.aborted) {
+      petReactSignal('failure', { priority: 'normal', cooldownMs: 1200 });
       finish(); waitingForReply.value = false;
       if (source === 'whisper') {
         if (turnController.state.turnId) {
@@ -557,6 +589,7 @@ async function answerQuestion(answers: AskUserQuestionAnswerItem[]) {
   const question = conversationState.value.question;
   if (!question || interactionBusy.value) return;
   interactionBusy.value = true;
+  petReactSignal('thinking', { priority: 'normal', cooldownMs: 1400 });
   let saved = false;
   try {
     await turnController.answer(answers); saved = true;
@@ -577,6 +610,7 @@ async function answerQuestion(answers: AskUserQuestionAnswerItem[]) {
 async function decideApproval(decision: 'granted' | 'denied') {
   if (interactionBusy.value || sending.value) return;
   interactionBusy.value = true; sending.value = true;
+  petReactSignal(decision === 'granted' ? 'thinking' : 'failure', { priority: 'normal', cooldownMs: 1200 });
   turnFeedback.value = undefined;
   try { await turnController.decide(decision, dialogueCallbacks(dialogueCtx.value, hasTurnReply)); }
   catch { turnFeedback.value = {kind: observationFailed() ? 'observer-error' : 'connection-error', message: '授权或续跑连接失败，请重试。'}; }
@@ -585,9 +619,12 @@ async function decideApproval(decision: 'granted' | 'denied') {
 
 function openResume() {
   const target = resumeSession.value;
+  petReactSignal('navigation', { priority: 'low', cooldownMs: 1800 });
   if (target) openMobileHistory(target.id, target.title);
+  else void openWhisper();
 }
 function openDiary() {
+  petReactSignal('navigation', { priority: 'low', cooldownMs: 1800 });
   todayOpen.value = false;
   if (material3) goDeck(3);
   else diaryOpen.value = true;
@@ -817,9 +854,11 @@ function selectMobileSession(id: string) {
   if (sessionSwitchLocked.value || !(sessions.activeSession.value?.id === id || sessions.sessions.value.some(item => item.id === id))) return;
   if (id !== sessions.activeSessionId.value) {
     resetMobilePresentation(); sessions.switchSession(id);
-    say('已切换会话。可以回看已保存的记录，或继续发送消息。', '继续对话');
+    say('接着聊吧。', '继续对话');
   }
   sessionsOpen.value = false;
+  historyOpen.value = false;
+  if (material3) goDeck(0, 'auto');
 }
 async function createMobileSession() {
   if (sessionSwitchLocked.value || sessions.loading.value) return;
@@ -975,7 +1014,9 @@ function syncViewport() {
 }
 
 onMounted(() => {
-  if (surface.platform !== 'desktop') {
+  if (surface.platform === 'desktop') {
+    window.addEventListener('aervox:open-settings', openSettings);
+  } else {
     let savedTheme: string | null = null;
     try { savedTheme = localStorage.getItem('aervox-theme'); } catch { /* Follow the system when storage is unavailable. */ }
     document.documentElement.dataset.theme = savedTheme === 'dark' || savedTheme === 'light'
@@ -992,6 +1033,7 @@ onMounted(() => {
   window.addEventListener('resize', scheduleWhisperResize);
 });
 onBeforeUnmount(() => {
+  window.removeEventListener('aervox:open-settings', openSettings);
   whisperDisposed = true;
   clearTimeout(copyTimer);
   clearTimeout(speechTimer);
@@ -1025,8 +1067,7 @@ onBeforeUnmount(() => {
       <div class="pc-brand"><AervoxBrandMark class="pc-brand-mark" :size="28" aria-hidden="true" /><span>思隅</span></div>
       <div class="pc-top-right">
         <component v-if="material3" :is="'md-icon-button'" class="pc-quiet-btn" type="button" title="回看当前会话" aria-label="回看当前会话" :disabled="!sessions.activeSession.value" @click="openMobileHistory()"><History :size="24" aria-hidden="true" /></component>
-        <component v-if="material3" :is="'md-icon-button'" class="pc-quiet-btn" type="button" title="设置" aria-label="打开设置" @click="settingsOpen = true"><Settings :size="24" aria-hidden="true" /></component>
-        <component :is="buttonTag('md-icon-button')" v-if="!material3" class="pc-quiet-btn" type="button" title="设置" aria-label="打开设置" @click="settingsOpen = true"><Settings :size="material3 ? 24 : 18" aria-hidden="true" /></component>
+        <component v-if="surface.platform !== 'desktop'" :is="buttonTag('md-icon-button')" class="pc-quiet-btn" type="button" title="设置" aria-label="打开设置" @click="openSettings"><Settings :size="material3 ? 24 : 18" aria-hidden="true" /></component>
         <component :is="buttonTag('md-icon-button')" v-if="surfaceNavigation && !material3" class="pc-quiet-btn" type="button" title="回到完整工作台" aria-label="回到完整工作台" @click="backToDefaultSurface"><ArrowUpRight :size="material3 ? 24 : 19" aria-hidden="true" /></component>
       </div>
     </header>
@@ -1036,7 +1077,7 @@ onBeforeUnmount(() => {
     <div class="pc-stage">
       <div class="pc-pet-wrap">
         <div class="pc-pet-status">{{ companionStatus }}</div>
-        <CompanionAvatar :model="avatarBinding.model.value" :binding-state="avatarBinding.state.value" @retry-binding="avatarBinding.refresh" />
+        <CompanionAvatar :model="avatarBinding.model.value" framing="room" :binding-state="avatarBinding.state.value" @retry-binding="avatarBinding.refresh" />
       </div>
     </div>
 
@@ -1063,7 +1104,7 @@ onBeforeUnmount(() => {
         <div v-if="material3" ref="dialogueFeedbackRegion" class="pc-dialogue-feedback" :class="{ 'pc-dialogue-feedback--active': materialDialogueNotice }" />
         <div v-if="materialMobile" ref="mobileInteractionRegion" class="pc-dialogue-interaction" :class="{ 'pc-dialogue-interaction--active': materialMobileInteraction }" />
         <div v-if="!materialDialogueNotice && !materialMobileInteraction" class="pc-dialogue-foot">
-          <span class="pc-dialogue-ctx">{{ modelConfigurationNotice ? '模型配置提示' : dialogueCtx }}</span>
+          <span v-if="modelConfigurationNotice || dialogueCtx" class="pc-dialogue-ctx">{{ modelConfigurationNotice ? '模型配置提示' : dialogueCtx }}</span>
           <span v-if="toolActivity" class="pc-dialogue-ctx pc-tool-activity" role="status">{{ toolActivity }}</span>
           <span v-if="copyFeedback && !modelConfigurationNotice" class="pc-dialogue-ctx pc-copy-feedback" role="status">{{ copyFeedback }}</span>
           <span v-if="speechFeedback && !modelConfigurationNotice" class="pc-dialogue-ctx pc-copy-feedback" role="status">{{ speechFeedback }}</span>
@@ -1096,33 +1137,24 @@ onBeforeUnmount(() => {
       </Teleport>
     </section>
 
-    <section v-if="material3" class="pc-deck-slide" aria-label="会话">
-      <div class="pc-dialogue-name">会话</div>
-      <div class="pc-dialogue-box pc-deck-box">
-        <div class="pc-deck-head">
-          <span class="pc-deck-current">{{ mobileSessionTitle }}</span>
-          <component :is="'md-filled-tonal-button'" type="button" class="pc-deck-new" :disabled="sessionSwitchLocked || sessions.loading.value" @click="createMobileSession()">新建对话</component>
-        </div>
-        <ul v-if="sessions.sessions.value.length" class="pc-deck-sessions">
-          <li v-for="item in sessions.sessions.value.slice(0, 3)" :key="item.id">
-            <button type="button" class="pc-deck-session" :class="{ 'is-active': item.id === sessions.activeSessionId.value }"
-              :disabled="sessionSwitchLocked" @click="selectMobileSession(item.id)">
-              <span class="pc-deck-session-title">{{ item.title }}</span>
-              <span v-if="item.id === sessions.activeSessionId.value" class="pc-deck-session-mark">当前</span>
-            </button>
-          </li>
-        </ul>
-        <p v-else class="pc-deck-empty">{{ sessions.loading.value ? '正在读取会话…' : '还没有已保存的会话。' }}</p>
-        <div class="pc-deck-foot">
-          <component :is="'md-text-button'" type="button" aria-label="会话列表" @click="sessionsOpen = true">全部会话</component>
-        </div>
-      </div>
-    </section>
-
-    <section v-if="material3" class="pc-deck-slide" aria-label="工具">
-      <div class="pc-dialogue-name">工具</div>
+    <section v-if="material3" class="pc-deck-slide" aria-label="今日">
+      <div class="pc-dialogue-name">今日</div>
       <div class="pc-dialogue-box pc-deck-box pc-deck-box--tools" :class="{ 'pc-deck-box--tools-error': pluginLoadError }">
-        <div ref="mobileHomeActionsRegion" class="pc-home-actions-region" />
+        <button v-if="todayRequest" type="button" class="pc-home-entry pc-home-entry--material3" @click="goDeck(0)">
+          <span>{{ todayRequest }}</span><small>{{ mobileSessionTitle }}</small>
+        </button>
+        <button v-if="hasLearning" type="button" class="pc-home-entry pc-home-entry--material3 pc-today-learning"
+          @click="learningPanel ? openLearning() : todayOpen = true">
+          <span><BookOpen :size="17" /> {{ learningPanel ? '学习与复习' : '学习与工具' }}</span>
+          <template v-if="!learningPanel">
+            <small v-if="learning.resources.reviews.loading.value" role="status">正在读取复习安排…</small>
+            <small v-else-if="learning.resources.reviews.error.value" role="alert">未读到复习安排，打开后可重试</small>
+            <small v-else-if="learning.resources.reviews.loaded.value">
+              {{ learning.reviewSummary.value?.dueCount ? learning.reviewSummary.value.dueCount + ' 项到期复习' : '今天没有到期复习' }}
+            </small>
+          </template>
+        </button>
+        <p v-else-if="!pluginLoadError && !todayRequest" class="pc-deck-empty">今天没有待处理的事</p>
         <div v-if="pluginLoadError" class="pc-deck-plugin-error">
           <p role="alert">扩展加载失败。</p>
           <component :is="'md-text-button'" type="button" class="pc-plugin-retry pc-feedback-action" @click="refreshPluginUI().catch(() => undefined)">重试加载</component>
@@ -1140,6 +1172,31 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
+    <section v-if="material3" class="pc-deck-slide" aria-label="记录">
+      <div class="pc-dialogue-name">记录</div>
+      <div class="pc-dialogue-box pc-deck-box">
+        <div class="pc-deck-head">
+          <button type="button" class="pc-deck-current" :disabled="!resumeSession" @click="openResume">
+            <History :size="16" /> 回看当前对话
+          </button>
+          <component :is="'md-filled-tonal-button'" type="button" class="pc-deck-new" :disabled="sessionSwitchLocked || sessions.loading.value" @click="createMobileSession()">新建对话</component>
+        </div>
+        <ul v-if="sessions.sessions.value.length" class="pc-deck-sessions">
+          <li v-for="item in sessions.sessions.value.slice(0, 3)" :key="item.id">
+            <button type="button" class="pc-deck-session" :class="{ 'is-active': item.id === sessions.activeSessionId.value }"
+              @click="openMobileHistory(item.id, item.title)">
+              <span class="pc-deck-session-title">{{ item.title }}</span>
+              <span v-if="item.id === sessions.activeSessionId.value" class="pc-deck-session-mark">当前</span>
+            </button>
+          </li>
+        </ul>
+        <p v-else class="pc-deck-empty">{{ sessions.loading.value ? '正在读取会话…' : '还没有已保存的会话。' }}</p>
+        <div class="pc-deck-foot">
+          <component :is="'md-text-button'" type="button" aria-label="会话列表" @click="sessionsOpen = true">全部会话</component>
+        </div>
+      </div>
+    </section>
+
     <section v-if="material3" class="pc-deck-slide" aria-label="日记">
       <div class="pc-dialogue-name">日记</div>
       <div class="pc-dialogue-box pc-deck-box">
@@ -1152,9 +1209,9 @@ onBeforeUnmount(() => {
     </section>
     </div>
     <div v-if="material3" class="pc-deck-dots" role="tablist" aria-label="卡片切换">
-      <button v-for="(label, index) in ['对话', '会话', '工具', '日记']" :key="label" type="button" role="tab"
+      <button v-for="(label, index) in destinations" :key="label" type="button" role="tab"
         class="pc-deck-dot" :class="{ 'is-active': deckIndex === index }" :aria-selected="deckIndex === index"
-        :aria-label="'切换到' + label" @click="goDeck(index)" />
+        :aria-label="'切换到' + label" @click="goDeck(index)"><span>{{ label }}</span></button>
     </div>
 
     <Teleport :to="mobileInteractionRegion" :disabled="!materialMobile || !mobileInteractionRegion">
@@ -1170,16 +1227,14 @@ onBeforeUnmount(() => {
     </section>
     </Teleport>
 
-    <Teleport :to="mobileHomeActionsRegion" :disabled="!material3 || !mobileHomeActionsRegion">
-    <nav class="pc-home-nav" aria-label="首页入口">
-      <button type="button" class="pc-home-entry" :class="{ 'pc-home-entry--material3': material3 }" :disabled="!resumeSession" @click="openResume">
-        <span>接着上次</span><small>{{ resumeSession ? `${resumeSession.title} · ${relativeDay(resumeSession.updatedAt)}` : '尚未选择会话' }}</small>
-      </button>
-      <button type="button" class="pc-home-entry" :class="{ 'pc-home-entry--material3': material3 }" @click="todayOpen = true"><span>今日</span><small>学习与复习</small></button>
-      <button type="button" class="pc-home-entry" :class="{ 'pc-home-entry--material3': material3 }" @click="sessionsOpen = true"><span>记录</span><small>已保存的会话</small></button>
-      <button type="button" class="pc-home-entry" :class="{ 'pc-home-entry--material3': material3 }" @click="openDiary"><span>日记</span><small>今天与往期</small></button>
+    <nav v-if="!material3" class="pc-home-nav" aria-label="首页入口">
+      <AervoxButton variant="ghost" class="pc-home-entry" :icon="MessageCircle" :title="resumeSession?.title" @click="openResume">
+        {{ resumeSession ? '接着上次' : '对话' }}<small v-if="resumeSession">{{ resumeSession.title }} · {{ relativeDay(resumeSession.updatedAt) }}</small>
+      </AervoxButton>
+      <AervoxButton variant="ghost" class="pc-home-entry" :icon="Sun" @click="todayOpen = true">今日</AervoxButton>
+      <AervoxButton variant="ghost" class="pc-home-entry" :icon="History" @click="sessionsOpen = true">记录</AervoxButton>
+      <AervoxButton variant="ghost" class="pc-home-entry" :icon="NotebookPen" @click="openDiary">日记</AervoxButton>
     </nav>
-    </Teleport>
     <p v-if="pluginLoadError && !material3" class="pc-mobile-session-feedback" role="alert">扩展加载失败。<button type="button" @click="refreshPluginUI().catch(() => undefined)">重试加载</button></p>
     </main>
 
@@ -1207,13 +1262,12 @@ onBeforeUnmount(() => {
       :managing="sessionManaging" :manage-error="sessionManageError" :pending-deletes="pendingSessionDeletes"
       @refresh="refreshMobileSessions" @more="loadMoreSessions" @new="createMobileSession" @select="selectMobileSession" @history="session => openMobileHistory(session.id, session.title)"
       @rename="renameMobileSession" @delete="deleteMobileSession" @check-delete="checkMobileSessionDeletion" />
-    <MobileHistoryDialog v-model="historyOpen" :session-id="historySessionId" :title="historyTitle" />
+    <MobileHistoryDialog v-model="historyOpen" :session-id="historySessionId" :title="historyTitle"
+      :locked="sessionSwitchLocked" @resume="selectMobileSession(historySessionId)" />
     <AervoxDialog v-model="todayOpen" title="今日" :destroy-on-close="false" body-max-height="calc(100dvh - 180px)">
-      <p>从已有学习记录或日记继续。打开入口不会发送消息。</p>
       <button v-if="learningPanel" type="button" class="pc-home-entry" :class="{ 'pc-home-entry--material3': material3 }" @click="openLearning"><BookOpen :size="18" aria-hidden="true" />学习与复习</button>
       <ExtensionSlot name="companion:cards" wrapper-class="pc-plugin-cards" />
-      <p v-if="!learningPanel && !registry.getSlotComponents('companion:cards').length">当前宿主未提供学习入口。</p>
-      <button type="button" class="pc-home-entry" :class="{ 'pc-home-entry--material3': material3 }" @click="openDiary">打开日记</button>
+      <p v-if="!hasLearning">今天没有待处理的事</p>
     </AervoxDialog>
     <AervoxDialog v-if="learningPanel" v-model="learningOpen" title="学习与复习" :destroy-on-close="false" body-max-height="calc(100dvh - 180px)">
       <component :is="learningPanel" />
@@ -1499,6 +1553,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--pc-line-soft);
 }
+.pc-dialogue-foot:empty { display: none; }
 .pc-dialogue-ctx { min-width: 0; font-size: 11px; color: var(--pc-ink-3); letter-spacing: .04em; overflow-wrap: anywhere; }
 .pc-tool-activity, .pc-copy-feedback {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
@@ -1749,22 +1804,22 @@ onBeforeUnmount(() => {
 .proactive-companion[data-design-system="material3"] > .pc-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .pc-mobile-preparing { flex: 0 0 auto; margin: 8px 16px; color: var(--md-sys-color-on-surface-variant); font-size: 14px; line-height: 20px; }
 .pc-current-session { flex: 0 0 auto; margin: -4px 24px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-sys-color-on-surface-variant); font-size: 14px; line-height: 20px; }
-/* 首页卡片堆叠：对话 / 会话 / 工具 三张卡同层叠放，左右滑动切换。
+/* 对话、今日、记录、日记共用横向卡片轨道。
  * 桌面把轨道设为 contents，保持原有栅格排布不变。 */
 .pc-deck-track { display: contents; }
 .pc-deck-dots { display: none; }
-/* 指示点：命中区 24px，视觉是 6px 圆点，当前页拉长成短横。 */
 .pc-deck-dot {
-  display: grid; place-items: center;
-  width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer;
+  display: grid; place-items: center; min-height: 48px; flex: 1; padding: 0;
+  color: inherit; border: 0; background: none; cursor: pointer; font: inherit;
   -webkit-tap-highlight-color: transparent;
 }
-.pc-deck-dot::before {
-  content: ""; width: 6px; height: 6px; border-radius: 999px;
-  background: var(--md-sys-color-outline);
-  transition: width .18s var(--pc-ease), background-color .18s var(--pc-ease);
-}
-.pc-deck-dot.is-active::before { width: 18px; background: var(--md-sys-color-primary); }
+.pc-deck-dot span { display: grid; place-items: center; height: 36px; width: min(92%, 90px); border-radius: 18px; }
+.pc-deck-dot.is-active span { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); font-weight: 600; }
+.pc-deck-current { border: 0; background: transparent; cursor: pointer; color: inherit; padding-inline: 2px; min-height: 48px; }
+.pc-deck-current svg { vertical-align: text-bottom; }
+.pc-deck-current:disabled { opacity: .55; }
+.pc-deck-box--tools > .pc-home-entry { flex: none; margin-block: 4px; }
+.pc-today-learning span { display: flex; align-items: center; gap: 8px; }
 .pc-deck-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pc-deck-current { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; line-height: 22px; }
 .pc-deck-sessions { list-style: none; display: grid; gap: 6px; margin: 12px 0 0; padding: 0; }

@@ -118,8 +118,14 @@ it('restores the saved dark theme without mounting the desktop workbench', async
 it('preserves the desktop host theme when the mobile surface is explicitly selected', async () => {
   document.documentElement.dataset.theme = 'dark';
   localStorage.setItem('aervox-theme', 'light');
-  await mountSurface('desktop');
+  const wrapper = await mountSurface('desktop');
   expect(document.documentElement.dataset.theme).toBe('dark');
+  expect(wrapper.find('[aria-label="打开设置"]').exists()).toBe(false);
+  const settings = wrapper.getComponent(MobileSettingsDialog);
+  expect(settings.props('modelValue')).toBe(false);
+  window.dispatchEvent(new CustomEvent('aervox:open-settings'));
+  await flushPromises();
+  expect(settings.props('modelValue')).toBe(true);
 });
 
 it('retries an uncertain desktop submission with the same business idempotency key', async () => {
@@ -575,7 +581,7 @@ it.each(interactionViewports)('keeps the mobile question in its existing bubble 
   const wrapper = await mountSurface('mobile', true);
   await sendFromInput(wrapper); await pending.options.onAccepted?.(question.turnId);
   await wrapper.get('.pc-whisper-input textarea').setValue('稍后再发的草稿');
-  await wrapper.get('.pc-deck-dot[aria-label="切换到工具"]').trigger('click');
+  await wrapper.get('.pc-deck-dot[aria-label="切换到今日"]').trigger('click');
   pending.callbacks.onUserQuestion?.(question); pending.complete(); await flushPromises();
   expect(wrapper.get('.pc-deck-dot[aria-label="切换到对话"]').attributes('aria-selected')).toBe('true');
   expect(wrapper.find('.pc-content > .pc-interaction').exists()).toBe(false);
@@ -585,7 +591,7 @@ it.each(interactionViewports)('keeps the mobile question in its existing bubble 
   const composer = wrapper.getComponent({ name: 'UserQuestionComposer' }).vm.$;
   await wrapper.get('.uq-option-btn').trigger('click');
   await wrapper.get('.uq-custom-input input').setValue('保留补充说明');
-  await wrapper.get('.pc-deck-dot[aria-label="切换到工具"]').trigger('click');
+  await wrapper.get('.pc-deck-dot[aria-label="切换到今日"]').trigger('click');
   visualViewport.height = 300; visualViewport.dispatchEvent(new Event('resize')); await flushPromises();
   await wrapper.get('.pc-deck-dot[aria-label="切换到对话"]').trigger('click');
   expect(wrapper.getComponent({ name: 'UserQuestionComposer' }).vm.$).toBe(composer);
@@ -607,7 +613,7 @@ it.each(interactionViewports)('returns mobile approval to the glass dialogue at 
   const wrapper = await mountSurface('mobile', true);
   await sendFromInput(wrapper); await pending.options.onAccepted?.('turn_layout_approval');
   await wrapper.get('.pc-whisper-input textarea').setValue('授权时保留的草稿');
-  await wrapper.get('.pc-deck-dot[aria-label="切换到工具"]').trigger('click');
+  await wrapper.get('.pc-deck-dot[aria-label="切换到今日"]').trigger('click');
   pending.callbacks.onToolApproval?.({ turnId: 'turn_layout_approval', approvalId: 'approval', toolName: 'device_tap', argumentsHash: 'hash' });
   pending.complete(); await flushPromises();
   expect(wrapper.get('.pc-deck-dot[aria-label="切换到对话"]').attributes('aria-selected')).toBe('true');
@@ -794,14 +800,14 @@ it('opts into official Material controls only when the mobile composition root p
   const mobile = await mountSurface('mobile', true);
   expect(mobile.get('.proactive-companion').attributes('data-design-system')).toBe('material3');
   expect(mobile.findAll('md-icon-button[aria-label="打开设置"]')).toHaveLength(1);
-  expect(mobile.findAll('.pc-home-nav .pc-home-entry')).toHaveLength(4);
-  expect(mobile.find('.pc-content > .pc-home-nav').exists()).toBe(false);
-  expect(mobile.findAll('.pc-deck-box--tools .pc-home-nav .pc-home-entry')).toHaveLength(4);
+  expect(mobile.find('.pc-home-nav').exists()).toBe(false);
+  expect(mobile.findAll('.pc-deck-dot').map(item => item.text())).toEqual(['对话', '今日', '记录', '日记']);
+  expect(mobile.findAll('.pc-deck-slide').map(item => item.attributes('aria-label'))).toEqual(['陪伴对话', '今日', '记录', '日记']);
   expect(mobile.find('.pc-whisper-input textarea').exists()).toBe(true);
   expect(mobile.find('[aria-label="回到完整工作台"]').exists()).toBe(false);
   const desktop = await mountSurface('desktop');
   expect(desktop.get('.proactive-companion').attributes('data-design-system')).toBeUndefined();
-  expect(desktop.findAll('button.pc-quiet-btn')).toHaveLength(2);
+  expect(desktop.findAll('button.pc-quiet-btn').map(item => item.attributes('aria-label'))).toEqual(['回到完整工作台']);
   expect(desktop.find('md-ripple').exists()).toBe(false);
   expect(desktop.find('.pc-content > .pc-home-nav').exists()).toBe(true);
 });
@@ -824,8 +830,8 @@ it('retains native input IME, its accessible name and real submission without a 
 
 it('keeps independent mobile suggestions within its registered conversation capability', async () => {
   const wrapper = await mountSurface('mobile', true, recentSession.id, undefined, true);
-  expect(wrapper.findAll('.pc-home-nav .pc-home-entry')).toHaveLength(4);
-  expect(wrapper.get('.pc-home-nav .pc-home-entry').text()).toContain('死锁复习');
+  expect(wrapper.findAll('.pc-deck-dot')).toHaveLength(4);
+  expect(wrapper.get('.pc-current-session').text()).toContain('死锁复习');
   expect(wrapper.text()).not.toContain('先专注 25 分钟');
   expect(wrapper.get('.pc-dialogue-ctx').text()).toBe('本机对话');
   expect(wrapper.get('.pc-pet-status').text()).toBe('对话');
@@ -834,7 +840,7 @@ it('keeps independent mobile suggestions within its registered conversation capa
 it('does not invent a plugin action when the independent mobile host has no recent conversations', async () => {
   request.mockImplementation(async () => ({ items: [] }));
   const wrapper = await mountSurface('mobile', true, 'web_default', undefined, true);
-  expect(wrapper.get('.pc-home-nav .pc-home-entry').attributes('disabled')).toBeDefined();
+  expect(wrapper.get('.pc-deck-current').attributes('disabled')).toBeDefined();
   expect(wrapper.find('.pc-whisper-input textarea').exists()).toBe(true);
 });
 
@@ -846,8 +852,8 @@ it('opens model settings after a definite native refusal and lets the preserved 
   });
   const wrapper = await mountSurface('mobile', true, recentSession.id, undefined, true);
   const input = wrapper.get('.pc-whisper-input textarea');
-  await wrapper.get('.pc-deck-dot[aria-label="切换到工具"]').trigger('click');
-  expect(wrapper.get('.pc-deck-dot[aria-label="切换到工具"]').attributes('aria-selected')).toBe('true');
+  await wrapper.get('.pc-deck-dot[aria-label="切换到今日"]').trigger('click');
+  expect(wrapper.get('.pc-deck-dot[aria-label="切换到今日"]').attributes('aria-selected')).toBe('true');
   await input.setValue('尚未配置时的草稿');
   await wrapper.get('.pc-whisper-input md-filled-button').trigger('click'); await flushPromises();
   const firstKey = streamTurn.mock.calls[0]![3].idempotencyKey;
@@ -958,7 +964,7 @@ it('dismisses a plugin failure notice for real chat and preserves tool-card reco
   await wrapper.get('.pc-copy').trigger('click'); await wrapper.get('.pc-speak').trigger('click'); await flushPromises();
   expect(writeText).toHaveBeenCalledWith('我们接着昨天的进度。');
   expect(speakText).toHaveBeenCalledWith({ text: '我们接着昨天的进度。' });
-  const tools = wrapper.get('[aria-label="工具"]');
+  const tools = wrapper.get('[aria-label="今日"]');
   expect(tools.get('.pc-deck-plugin-error').text()).toContain('扩展加载失败');
   expect(wrapper.find('.proactive-companion > .pc-mobile-session-feedback').exists()).toBe(false);
   pluginsAvailable = true;
@@ -1985,9 +1991,15 @@ it.each([false, true])('keeps the injected learning instance and its local draft
   });
   const wrapper = await mountSurface('mobile', material3, recentSession.id, undefined, true, undefined, Panel);
   const open = async () => {
+    if (material3) {
+      await wrapper.get('[aria-label="切换到今日"]').trigger('click');
+      await wrapper.get('.pc-today-learning').trigger('click');
+      await flushPromises();
+      return;
+    }
     await wrapper.findAll('.pc-home-nav .pc-home-entry').find(button => button.text().startsWith('今日'))!.trigger('click');
     await flushPromises();
-    const today = material3 ? [...document.querySelectorAll('md-dialog[aria-label="今日"]')].at(-1)! : document;
+    const today = document;
     const entry = [...today.querySelectorAll<HTMLButtonElement>('button.pc-home-entry')].filter(button => button.textContent?.includes('学习与复习')).at(-1);
     expect(entry).toBeDefined(); await new DOMWrapper(entry!).trigger('click'); await flushPromises();
   };
@@ -2174,7 +2186,7 @@ it('fills the draft from the host speech input', async () => {
   expect(mic.element.tagName).toBe('MD-ICON-BUTTON');
   expect(mic.element.closest('.pc-whisper-input')).toBe(wrapper.get('.pc-whisper-input').element);
   expect(mic.element.nextElementSibling).toBe(wrapper.get('.pc-whisper-input md-filled-button').element);
-  expect(wrapper.find('[aria-label="工具"] [aria-label="语音输入"]').exists()).toBe(false);
+  expect(wrapper.find('[aria-label="今日"] [aria-label="语音输入"]').exists()).toBe(false);
   await mic.trigger('click');
   await flushPromises();
   expect(speechInput).toHaveBeenCalledTimes(1);
@@ -2222,7 +2234,7 @@ it('attaches a picked text file to the next message and clears it after sending'
   await flushPromises();
   expect(pickTextFile).toHaveBeenCalledTimes(1);
   expect(wrapper.get('.pc-attachment-chip').text()).toContain('notes.md');
-  expect(wrapper.get('.pc-attachment-chip').element.closest('[aria-label="工具"]')).not.toBeNull();
+  expect(wrapper.get('.pc-attachment-chip').element.closest('[aria-label="今日"]')).not.toBeNull();
   expect(wrapper.find('.pc-whisper-input .pc-attachment-chip').exists()).toBe(false);
   await wrapper.get('.pc-attachment-remove').trigger('click'); await flushPromises();
   expect(wrapper.find('.pc-attachment-chip').exists()).toBe(false);

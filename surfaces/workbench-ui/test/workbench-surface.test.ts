@@ -63,22 +63,22 @@ it.each(['web', 'desktop'] as const)('suspends global shortcuts and body overlay
   const input = wrapper.get('textarea');
   await input.setValue('保留原草稿');
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
-  await vi.waitFor(() => expect(document.querySelector('input[placeholder^="搜索功能、项目或会话"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('input[aria-label="搜索功能、项目或会话"]')).not.toBeNull());
   await wrapper.setProps({ viewProps: { showCompanion: false, interactionSuspended: true } });
   await flushPromises();
-  expect(document.querySelector('input[placeholder^="搜索功能、项目或会话"]')).toBeNull();
+  expect(document.querySelector('input[aria-label="搜索功能、项目或会话"]')).toBeNull();
   for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
     for (const key of ['k', 'n', '/']) document.dispatchEvent(new KeyboardEvent('keydown', { key, ...modifier, bubbles: true }));
   }
   await flushPromises();
-  expect(document.querySelector('input[placeholder^="搜索功能、项目或会话"]')).toBeNull();
+  expect(document.querySelector('input[aria-label="搜索功能、项目或会话"]')).toBeNull();
   expect(request.mock.calls.some(([method, path]) => method === 'POST' && path.split('?')[0] === '/v1/sessions')).toBe(false);
   await wrapper.setProps({ viewProps: { showCompanion: false, interactionSuspended: false } });
   expect(wrapper.get('.aervox-workbench').element).toBe(root);
   expect(wrapper.get('textarea').element).toBe(input.element);
   expect((input.element as HTMLTextAreaElement).value).toBe('保留原草稿');
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }));
-  await vi.waitFor(() => expect(document.querySelector('input[placeholder^="搜索功能、项目或会话"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('input[aria-label="搜索功能、项目或会话"]')).not.toBeNull());
 });
 
 it('keeps extension registries and cleanup separate across mounted workbenches', async () => {
@@ -204,9 +204,9 @@ it('renders a newly injected surface in real settings and delegates selection to
   await vi.waitFor(() => expect(wrapper.find('.aervox-workbench').exists()).toBe(true));
   window.dispatchEvent(new Event('aervox:open-settings'));
   await vi.waitFor(() => expect(document.querySelector('.settings-dialog')).not.toBeNull());
-  const appearance = [...document.querySelectorAll<HTMLButtonElement>('.settings-dialog button')].find(button => button.textContent?.includes('通用'));
+  const appearance = [...document.querySelectorAll<HTMLButtonElement>('.settings-dialog button')].find(button => button.textContent?.includes('外观与布局'));
   appearance!.click(); await flushPromises();
-  const choices = document.querySelector('[aria-label="工作台界面"]');
+  const choices = document.querySelector('[aria-label="运行界面"]');
   expect(choices?.textContent).toContain('新增测试界面');
   const option = [...choices!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('新增测试界面'))!;
   option.click(); await flushPromises();

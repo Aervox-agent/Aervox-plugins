@@ -11,7 +11,7 @@ import {
   Pause,
   Play,
   Power,
-  RotateCw,
+  ChevronDown,
   Sparkles,
   Trash2,
   X,
@@ -363,8 +363,7 @@ onBeforeUnmount(() => {
         v-if="state?.llamaServer && !state.llamaServer.configured"
         class="mr-banner mr-banner-warn"
       >
-        未找到 llama-server 可执行文件。请安装 llama.cpp，或在启动环境设置
-        <code>AERVOX_LLAMA_SERVER_PATH</code> 指向 llama-server 路径。
+        未找到 llama-server。请安装 llama.cpp，或用 <code>AERVOX_LLAMA_SERVER_PATH</code> 指定路径。
       </div>
 
       <!-- 运行时状态卡（含实时指标） -->
@@ -386,12 +385,12 @@ onBeforeUnmount(() => {
 
       <!-- 精选模型目录 -->
       <div class="mr-section">
-        <div class="mr-section-title mr-section-title-row" @click="catalogOpen = !catalogOpen">
-          <span class="mr-section-title-icon"><Sparkles :size="14" />精选模型</span>
-          <span class="mr-catalog-toggle">{{ catalogOpen ? '收起' : '展开' }} <RotateCw :size="10" class="mr-rotate-up" /></span>
-        </div>
-        <p v-if="!catalogLoading && !catalog.length" class="mr-empty">暂无精选目录（任意 GGUF URL 下载入口保留）。</p>
-        <template v-if="catalogOpen || catalogLoading">
+        <AervoxButton variant="ghost" class="mr-section-title-row" :aria-expanded="catalogOpen" @click="catalogOpen = !catalogOpen">
+          <span class="mr-section-title-icon"><Sparkles :size="16" aria-hidden="true" />精选模型</span>
+          <ChevronDown :size="16" aria-hidden="true" :class="{ 'mr-rotate-up': catalogOpen }" />
+        </AervoxButton>
+        <p v-if="catalogOpen && !catalogLoading && !catalog.length" class="mr-empty">暂无精选模型，可通过 GGUF 链接下载。</p>
+        <template v-if="catalogOpen">
           <div class="mr-catalog-list">
             <div v-for="entry in catalog" :key="entry.id" class="mr-catalog-row">
               <span class="mr-catalog-main">
@@ -399,12 +398,13 @@ onBeforeUnmount(() => {
                 <span class="mr-catalog-meta">{{ entry.family }} · {{ entry.sizeLabel }}</span>
               </span>
               <span class="aervox-badge mr-badge mr-badge-quant">{{ entry.quant }}</span>
-              <a v-if="entry.url" class="mr-catalog-link" :href="entry.url" target="_blank" rel="noopener noreferrer" title="查看源文件">
-                <ExternalLink :size="12" />
+              <a v-if="entry.url" class="mr-catalog-link" :href="entry.url" target="_blank" rel="noopener noreferrer" title="查看源文件" :aria-label="'查看 ' + entry.name + ' 源文件'">
+                <ExternalLink :size="16" />
               </a>
               <AervoxButton variant="primary"
                 type="button"
                 class="mr-btn mr-btn-primary mr-catalog-download"
+                :aria-label="'下载 ' + entry.name"
                 :disabled="catalogBusyId === entry.id"
                 @click="handleCatalogDownload(entry)"
               >
@@ -578,6 +578,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .model-runtime-panel {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -591,19 +592,19 @@ onBeforeUnmount(() => {
 
 .mr-banner {
   padding: 10px 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  line-height: 1.5;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
 }
 
 .mr-banner-warn {
-  background: color-mix(in srgb, #f59e0b 12%, transparent);
-  color: #b45309;
-  border: 1px solid color-mix(in srgb, #f59e0b 30%, transparent);
+  background: var(--bg-soft);
+  color: var(--warning, var(--text-primary));
 }
 
 .mr-banner code {
-  background: color-mix(in srgb, #f59e0b 18%, transparent);
+  background: var(--bg-input);
   border-radius: 4px;
   padding: 1px 5px;
   font-size: 11px;
@@ -642,17 +643,16 @@ onBeforeUnmount(() => {
   gap: 5px;
   font-size: 11.5px;
   font-weight: 550;
-  color: #15803d;
+  color: var(--success);
   background: color-mix(in srgb, #22c55e 14%, transparent);
   border-radius: 999px;
   padding: 3px 9px;
 }
 
 .mr-section {
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 16px;
   padding: 12px 14px;
-  background: var(--bg-main);
+  background: var(--bg-soft);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -664,12 +664,10 @@ onBeforeUnmount(() => {
   color: var(--text-primary);
 }
 
-.mr-section-title-row {
-  display: flex;
-  align-items: center;
+.mr-section-title-row.aervox-btn { padding: 0; min-height: 44px; color: var(--text-primary); }
+.mr-section-title-row :deep(.btn-text) {
+  width: 100%;
   justify-content: space-between;
-  cursor: pointer;
-  user-select: none;
 }
 
 .mr-section-title-icon {
@@ -679,15 +677,6 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
   font-weight: 650;
   color: var(--text-primary);
-}
-
-.mr-catalog-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-secondary);
 }
 
 .mr-rotate-up {
@@ -705,8 +694,8 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: var(--bg-soft);
+  border-radius: 12px;
   font-size: 12.5px;
 }
 
@@ -720,9 +709,7 @@ onBeforeUnmount(() => {
 
 .mr-catalog-name {
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .mr-catalog-meta {
@@ -731,13 +718,31 @@ onBeforeUnmount(() => {
 }
 
 .mr-catalog-link {
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   color: var(--text-secondary);
   flex-shrink: 0;
   display: inline-flex;
 }
 
 .mr-catalog-link:hover {
+  background: var(--bg-hover);
   color: var(--accent);
+}
+
+@container (max-width: 480px) {
+  .mr-catalog-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 8px; padding: 12px; }
+  .mr-catalog-main { grid-column: 1 / -1; gap: 4px; }
+  .mr-catalog-name { font-size: 14px; }
+  .mr-catalog-meta { font-size: 12px; }
+  .mr-badge { justify-self: start; }
+  .mr-catalog-download { grid-column: 3; }
+  .mr-model-row { flex-wrap: wrap; }
+  .mr-model-name { min-width: 0; flex: 1 1 70%; }
+  .mr-download-form input { min-width: 0; font-size: 16px; min-height: 44px; }
 }
 
 .mr-catalog-download {
@@ -817,7 +822,7 @@ onBeforeUnmount(() => {
 
 .mr-badge-queued {
   background: color-mix(in srgb, #64748b 14%, transparent);
-  color: #64748b;
+  color: var(--text-secondary);
 }
 
 .mr-badge-running {
@@ -827,12 +832,12 @@ onBeforeUnmount(() => {
 
 .mr-badge-paused {
   background: color-mix(in srgb, #f59e0b 16%, transparent);
-  color: #b45309;
+  color: var(--warning, var(--text-primary));
 }
 
 .mr-badge-done {
   background: color-mix(in srgb, #22c55e 14%, transparent);
-  color: #15803d;
+  color: var(--success);
 }
 
 .mr-badge-error {
@@ -842,7 +847,7 @@ onBeforeUnmount(() => {
 
 .mr-badge-cancelled {
   background: color-mix(in srgb, #64748b 14%, transparent);
-  color: #64748b;
+  color: var(--text-secondary);
 }
 
 .mr-task-meta {
